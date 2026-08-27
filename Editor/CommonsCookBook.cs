@@ -965,10 +965,9 @@ public class CommonsCookBook : CookBook
                     int activeSave = evt.PersistentCallsList.Count - 1;
                     int saveT = evt.PersistentCallsList.FindOrAddGetTyper("SLZ.Bonelab.SaveData.Save, Assembly-CSharp");
                     int progT = evt.PersistentCallsList.FindOrAddGetTyper("SLZ.Bonelab.SaveData.PlayerProgression, Assembly-CSharp");
-                    int getProgMeth = evt.PersistentCallsList.FindOrAddGetMethodInfo(saveT, "get_Progression", new Type[] { }, new Type[] { }, progT);
+                    int getProgMeth = evt.PersistentCallsList.FindOrAddGetMethodInfo(saveT, "get_Progression", new Type[] { }, new Type[] { });
                     int progression = evt.PersistentCallsList.AddRunMethod(getProgMeth, activeSave);
-                    int dictT = evt.PersistentCallsList.FindOrAddGetTyper<Dictionary<string, Dictionary<string, System.Object>>>();
-                    int getLevelState = evt.PersistentCallsList.FindOrAddGetMethodInfo(progT, "get_LevelState", new Type[] { }, new Type[] { }, dictT);
+                    int getLevelState = evt.PersistentCallsList.FindOrAddGetMethodInfo(progT, "get_LevelState", new Type[] { }, new Type[] { });
                     int levelState = evt.PersistentCallsList.AddRunMethod(getLevelState, progression);
                     int savedDict = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, Dictionary<string, System.Object>>).GetMethod("get_Item", (BindingFlags)60), levelState, new PersistentArgument(typeof(string)) { String = "G114" });
                     // we now have the data dict
@@ -1007,10 +1006,9 @@ public class CommonsCookBook : CookBook
                     int activeSave = evt.PersistentCallsList.Count - 1;
                     int saveT = evt.PersistentCallsList.FindOrAddGetTyper("SLZ.Bonelab.SaveData.Save, Assembly-CSharp");
                     int progT = evt.PersistentCallsList.FindOrAddGetTyper("SLZ.Bonelab.SaveData.PlayerProgression, Assembly-CSharp");
-                    int getProgMeth = evt.PersistentCallsList.FindOrAddGetMethodInfo(saveT, "get_Progression", new Type[] { }, new Type[] { }, progT);
+                    int getProgMeth = evt.PersistentCallsList.FindOrAddGetMethodInfo(saveT, "get_Progression", new Type[] { }, new Type[] { });
                     int progression = evt.PersistentCallsList.AddRunMethod(getProgMeth, activeSave);
-                    int dictT = evt.PersistentCallsList.FindOrAddGetTyper<Dictionary<string, Dictionary<string, System.Object>>>();
-                    int getLevelState = evt.PersistentCallsList.FindOrAddGetMethodInfo(progT, "get_LevelState", new Type[] { }, new Type[] { }, dictT);
+                    int getLevelState = evt.PersistentCallsList.FindOrAddGetMethodInfo(progT, "get_LevelState", new Type[] { }, new Type[] { });
                     int levelState = evt.PersistentCallsList.AddRunMethod(getLevelState, progression);
                     int savedDict = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, Dictionary<string, System.Object>>).GetMethod("get_Item", (BindingFlags)60), levelState, new PersistentArgument(typeof(string)) { String = "G114" });
                     // we now have the data dict

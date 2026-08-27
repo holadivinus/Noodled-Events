@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using UltEvents;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Assertions.Must;
 using UnityEngine.UIElements;
 using static NoodledEvents.CookBook.NodeDef;
 
@@ -49,7 +50,7 @@ public class ObjectMethodCookBook : CookBook
                 foreach (var meth in t.GetMethods(UltEventUtils.AnyAccessBindings))
                 {
                     if (meth.DeclaringType != t || meth.IsStatic) continue;
-
+                    
                     string searchText = t.GetFriendlyName() + "." + meth.Name;
                     string descriptiveText = $"{t.Namespace}.{t.GetFriendlyName()}.{meth.Name}";
 
@@ -57,6 +58,21 @@ public class ObjectMethodCookBook : CookBook
                     if (parames.Length == 0) { descriptiveText += "()"; searchText += "()"; }
                     else
                     {
+                        if (meth.GetGenericArguments().Length != 0)
+                        {
+                            descriptiveText += "<";
+                            searchText += "<";
+                            foreach (var garg in meth.GetGenericArguments())
+                            {
+                                searchText += $"{garg.Name}, ";
+                                descriptiveText += $"{garg.Name}, ";
+                            }
+                            descriptiveText = descriptiveText.Substring(0, descriptiveText.Length - 2);
+                            searchText = searchText.Substring(0, searchText.Length - 2);
+                            searchText += ">";
+                            descriptiveText += ">";
+                        }
+
                         descriptiveText += "(";
                         searchText += "(";
                         foreach (var param in parames)
@@ -76,12 +92,27 @@ public class ObjectMethodCookBook : CookBook
                     var newDef = new NodeDef(this, t.GetFriendlyName() + "." + meth.Name,
                         inputs: () =>
                         {
+                            if (meth.ContainsGenericParameters) // shoot
+                            {
+                                Type[] targs = meth.DeclaringType.GetGenericArguments();
+                                Type[] margs = meth.GetGenericArguments();
+                                Pin[] genPins = new Pin[targs.Length + margs.Length];
+                                for (int i = 0; i < targs.Length; i++)
+                                    genPins[i] = new Pin(targs[i].Name, typeof(Type), true);
+                                for (int i = targs.Length; i < (targs.Length + margs.Length); i++)
+                                    genPins[i] = new Pin(margs[i - targs.Length].Name, typeof(Type), true);
+                                return genPins;
+                            }
+
                             var @params = meth.GetParameters();
                             if (@params == null || @params.Length == 0) return new Pin[] { new NodeDef.Pin(execPinMsg), new Pin(meth.DeclaringType.Name, meth.DeclaringType) };
                             return @params.Select(p => new Pin(p.GetParamName(brackets: true), p.ParameterType)).Prepend(new Pin(meth.DeclaringType.Name, meth.DeclaringType)).Prepend(new NodeDef.Pin(execPinMsg)).ToArray();
                         },
                         outputs: () =>
                         {
+                            if (meth.ContainsGenericParameters)
+                                return new Pin[0];
+
                             var pins = new List<Pin>() { new NodeDef.Pin("Done") };
 
                             if (meth.GetRetType() != typeof(void))
@@ -133,7 +164,7 @@ public class ObjectMethodCookBook : CookBook
     private bool NeedsReflection(MethodBase meth, bool inlineUltswaps) =>
         (!(typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && inlineUltswaps) // Not Targettable by Pcalls?
         || meth.DeclaringType.ContainsGenericParameters  // ex: List<T> vs List<bool>
-        || meth.ContainsGenericParameters // yea
+        || meth.GetGenericArguments().Length != 0
         || meth.GetParameters().Any(p => p.IsOut || p.ParameterType.IsByRef));
     public override void CompileNode(UltEventBase evt, SerializedNode node, Transform dataRoot)
     {
@@ -422,8 +453,31 @@ public class ObjectMethodCookBook : CookBook
         #region Reflection Based Method
         if ((NeedsReflection(meth.Method, EditorPrefs.GetBool("InlineUltswaps")) && (!node.DataInputs[0].HasConstUObjInput())) || meth.Method.IsStatic) // bonus retvals! // isStatic here bc im repurposing this func to handle statics with reference params
         {
-            // UAHGAHGAUGUAAAAAAS
+            if (meth.Method.ContainsGenericParameters)
+                throw new Exception("Cannot compile node with Generic Types, Please specify types for " + meth.Method.Name);
 
+            // We can do caching now!!!! :3
+            var cache = dataRoot.StoreComp<SystemObjectHolder>($"{meth.Method.DeclaringType.Name}.{meth.Method.Name}(...) cache");
+            var filler = cache.transform.StoreComp<LifeCycleEvents>("Getter");
+            filler.gameObject.SetActive(true);
+            var getEvt = filler.EnableEvent.EnsurePCallList();
+            int methInfo = getEvt.FindOrAddGetMethodInfo((MethodInfo)meth.Method);
+
+            var set = new PersistentCall(typeof(ValueHolder<object>).GetProperty("HeldValue").SetMethod, cache);
+            set.PersistentArguments[0].ToRetVal(methInfo, typeof(object));
+            getEvt.Add(set);
+
+            int nuke = getEvt.AddPCall(typeof(UnityEngine.Object), "Destroy", typeof(UnityEngine.Object));
+            getEvt[nuke].PersistentArguments[0].ToObjVal(filler.gameObject, typeof(UnityEngine.Object));
+
+            var cacheGo = evt.PersistentCallsList.AddPCall(typeof(UnityEngine.GameObject), "SetActive", cache.gameObject, typeof(bool));
+            evt.PersistentCallsList[cacheGo].PersistentArguments[0].Bool = true;
+
+            var paramsList = cache.gameObject.AddComponent<SystemObjectListHolder>();
+            
+
+            return;
+            // UAHGAHGAUGUAAAAAAS
             evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Executing a Reflection Exec..."); // DebugLog
             evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Finding Target Type"); // DebugLog
             int typeArrType = evt.PersistentCallsList.FindOrAddGetTyper<Type[]>();
@@ -534,7 +588,7 @@ public class ObjectMethodCookBook : CookBook
             evt.PersistentCallsList.Add(invokeMethod);
 
             evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Invoked! Printing Retval via JsonUtility..."); // DebugLog
-            evt.PersistentCallsList.AddDebugLog(evt.PersistentCallsList.IndexOf(invokeMethod), true, true); // DebugLog
+            evt.PersistentCallsList.AddDebugLog(evt.PersistentCallsList.IndexOf(invokeMethod), true); // DebugLog
 
 
             if (node.DataOutputs.Length > 0)
@@ -963,10 +1017,11 @@ public class ObjectMethodCookBook : CookBook
             }
             if (ui.Node.BookTag.StartsWith("{"))
             {
-                MethodBase meth = JsonUtility.FromJson<SerializedMethod>(ui.Node.BookTag).Method;
-                if (meth.DeclaringType.Namespace.StartsWith("System"))
+                var meth = JsonUtility.FromJson<SerializedMethod>(ui.Node.BookTag);
+
+                if (meth.DeclaringType._assemblyTypeName.StartsWith("System"))
                     SetColor(Color.blue * .5f);
-                else if (meth.DeclaringType == typeof(Vector3))
+                else if (meth.DeclaringType._assemblyTypeName == typeof(Vector3).AssemblyQualifiedName)
                     SetColor(Color.blue * .5f);
             } else
             {

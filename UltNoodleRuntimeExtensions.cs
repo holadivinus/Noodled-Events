@@ -69,6 +69,7 @@ public static class UltNoodleRuntimeExtensions
         s_PersistentArgumentIntGetSet.SetValue(arg, i);
         return arg;
     }
+    public static bool IsEmpty(this Array arr) => arr == null || arr.Length == 0;
     public static void FSetPCalls(this UltEventBase evt, List<PersistentCall> list)
     {
         s_listGetSet.SetValue(evt, list);
@@ -85,15 +86,23 @@ public static class UltNoodleRuntimeExtensions
                     ar.FSetInt(ar.FGetInt() + 1);
 
     }
-    public static void EnsurePCallList(this UltEventBase evt)
+    public static List<PersistentCall> EnsurePCallList(this UltEventBase evt)
     {
         if (evt.PersistentCallsList == null)
             evt.FSetPCalls(new List<PersistentCall>()); // bruh
+        return evt.PersistentCallsList;
     }
     public static PersistentArgument ToRetVal(this PersistentArgument arg, int idx, Type t)
     {
         arg.FSetType(PersistentArgumentType.ReturnValue);
         arg.FSetInt(idx);
+        arg.FSetString(t.AssemblyQualifiedName);
+        return arg;
+    }
+    public static PersistentArgument ToNull(this PersistentArgument arg, Type t)
+    {
+        arg.FSetType(PersistentArgumentType.Object);
+        arg.FSetObject(null);
         arg.FSetString(t.AssemblyQualifiedName);
         return arg;
     }
@@ -228,11 +237,7 @@ public static class UltNoodleRuntimeExtensions
 
     public static void ArrayItemSetter1(Array array, int idx, object obj) => array.SetValue(obj, idx);
 
-    private static MethodInfo[] GetTypeMethods = {
-        typeof(Type).GetMethod("GetType", new[] { typeof(string), typeof(bool), typeof(bool) }),
-        typeof(Type).GetMethod("GetType", new[] { typeof(string), typeof(bool) }),
-        typeof(Type).GetMethod("GetType", new[] { typeof(string) })
-    };
+    public static MethodInfo GetTypeMethod = typeof(Reflectors).GetMethod("GetType", new[] { typeof(string), typeof(bool), typeof(bool) });
     public static int FindOrAddGetTyper<T>(this List<PersistentCall> list) => list.FindOrAddGetTyper(typeof(T));
     public static int FindOrAddGetTyper(this List<PersistentCall> list, Type t)
     {
@@ -243,15 +248,13 @@ public static class UltNoodleRuntimeExtensions
         for (int i = 0; i < list.Count; i++)
         {
             PersistentCall call = list[i];
-            if (GetTypeMethods.Contains(call.Method)
+            if (call.Method == GetTypeMethod
              && call.PersistentArguments[0].Type == PersistentArgumentType.String
              && call.PersistentArguments[0].String == t) // if is GetType call
-            {
                 return i;
-            }
         }
         // none found, add
-        var newCall = new PersistentCall(GetTypeMethods[0], null);
+        var newCall = new PersistentCall(GetTypeMethod, null);
         newCall.PersistentArguments[0].String = t;
         newCall.PersistentArguments[1].Bool = true;
         newCall.PersistentArguments[2].Bool = true;
@@ -308,17 +311,32 @@ public static class UltNoodleRuntimeExtensions
         list.Add(arrCreateCall);
         return list.Count - 1;
     }
+    public static int AddPCall(this List<PersistentCall> list, Type t, string methodName, params Type[] paramz)
+        => AddPCall(list, t, methodName, null, paramz);
+    public static int AddPCall(this List<PersistentCall> list, Type t, string methodName, UnityEngine.Object targ, params Type[] paramz)
+    {
+        MethodInfo m = t.GetMethod(methodName, (BindingFlags)60, null, paramz, null);
+
+        var pcall = new PersistentCall(m, targ);
+        list.Add(pcall);
+        return list.Count - 1;
+    }
     public static int FindOrAddGetTypeArr(this List<PersistentCall> list, params Type[] ts)
     {
         if (ts.Length == 0)
-            return list.CreateArray(typeof(Type), 0, @new: false);
+            return list.CreateArray(typeof(Type), 0);
 
-        string jsonStr = "[";
-        foreach (var jT in ts)
-            jsonStr += $"\"{jT.AssemblyQualifiedName}\",";
-        jsonStr = jsonStr[..^1] + "]";
+        // finding is dead; but! this only runs once now due to caching
+        // soooo its okay
 
-        return list.FindOrAddJsonDeserialize(jsonStr, typeof(Type[]));
+        int arrIdx = list.CreateArray(typeof(Type), ts.Length, @new:true);
+        for (int i = 0; i < ts.Length; i++) 
+        {
+            Type t = ts[i];
+            int getTyper = list.FindOrAddGetTyper(t);
+            list.AddArraySet(arrIdx, getTyper, i);
+        }
+        return arrIdx;
     }
     public static MethodInfo FindMethod = typeof(System.ComponentModel.MemberDescriptor).GetMethod("FindMethod", UltEventUtils.AnyAccessBindings, null,
                 new Type[] { typeof(Type), typeof(string), typeof(Type[]), typeof(Type), typeof(bool) }, null);
@@ -326,42 +344,27 @@ public static class UltNoodleRuntimeExtensions
     public static int FindOrAddGetMethodInfo(this List<PersistentCall> list, MethodInfo m)
     {
         int declaringType = list.FindOrAddGetTyper(m.DeclaringType);
-        return FindOrAddGetMethodInfo(list, declaringType, m.Name, m.GetParameters().Select(p => p.ParameterType).ToArray(), m.DeclaringType.GenericTypeArguments, list.FindOrAddGetTyper(m.ReturnType));
+        return FindOrAddGetMethodInfo(list, declaringType, m.Name, m.GetParameters().Select(p => p.ParameterType).ToArray(), m.IsConstructedGenericMethod ? m.GetGenericArguments() : null);
     }
-    public static int FindOrAddGetMethodInfo(this List<PersistentCall> list, int declaringType, string methodName, Type[] @params, Type[] typeGenerics, int retVal)
+    public static int FindOrAddGetMethodInfo(this List<PersistentCall> list, int declaringType, string methodName, Type[] @params, Type[] typeGenerics)
     {
-        // first get the declaring type
+        // first get the paramz
         int paramArr = list.FindOrAddGetTypeArr(@params);
-        if (typeGenerics.Length > 0)
-        {
-            // for generics, we gotta run Type.GetMethod on declaringType
-            int typeBindingFlag = list.FindOrAddJsonDeserialize("60", typeof(BindingFlags));
+        int typeGenericsArr;
+        if (typeGenerics != null && typeGenerics.Length > 0)
+            typeGenericsArr = list.FindOrAddGetTypeArr(typeGenerics);
+        else typeGenericsArr = -1;
 
-            return list.AddRunMethod(GetMethod, declaringType, new PersistentArgument(typeof(string)).FSetString(methodName), typeBindingFlag, null, paramArr, null);
-        }
-
-        for (int i = 0; i < list.Count; i++)
-        {
-            PersistentCall pcall = list[i];
-            if (pcall.Method == FindMethod
-             && pcall.PersistentArguments[0].FGetInt() == declaringType // type
-             && pcall.PersistentArguments[1].FGetString() == methodName     // method name
-             && pcall.PersistentArguments[2].FGetInt() == paramArr      // method params
-             && pcall.PersistentArguments[3].FGetInt() == retVal)   // return type
-            {
-                return i;
-            }
-        }
-
-        var newGetMethodInfoCall = new PersistentCall(FindMethod, null);
-        newGetMethodInfoCall.PersistentArguments[0].ToRetVal(declaringType, typeof(Type));
-        newGetMethodInfoCall.PersistentArguments[1].FSetString(methodName);
-        newGetMethodInfoCall.PersistentArguments[2].ToRetVal(paramArr, typeof(Type[]));
-        newGetMethodInfoCall.PersistentArguments[3].ToRetVal(retVal, typeof(Type));
-        list.Add(newGetMethodInfoCall);
-        return list.Count - 1;
+            var pc = list.AddPCall(typeof(Reflectors), nameof(Reflectors.GetMethod), typeof(Type), typeof(string), typeof(Type[]), typeof(Type[]));
+        list[pc].PersistentArguments[0].ToRetVal(declaringType, typeof(Type));
+        list[pc].PersistentArguments[1].FSetString(methodName);
+        list[pc].PersistentArguments[2].ToRetVal(paramArr, typeof(Type[]));
+        if (typeGenericsArr == -1)
+            list[pc].PersistentArguments[3].ToNull(typeof(Type[]));
+        else
+            list[pc].PersistentArguments[3].ToRetVal(typeGenericsArr, typeof(Type[]));
+        return pc;
     }
-    public static MethodInfo GetField = typeof(Type).GetMethod("GetField", new Type[] { typeof(string), typeof(BindingFlags) });
     public static int AddGetFieldInfo(this List<PersistentCall> list, FieldInfo f)
         => list.AddGetFieldInfo(f.DeclaringType, f.Name);
     public static int AddGetFieldInfo(this List<PersistentCall> list, Type declarer, string fieldName)
@@ -371,55 +374,35 @@ public static class UltNoodleRuntimeExtensions
     }
     public static int AddGetFieldInfo(this List<PersistentCall> list, int declarer, string fieldName)
     {
-        // Todo: make this have find functionality,
-        // so we don't re-lookup FieldInfos
-
-        // first get the declaring type
-
-        int typeBindingFlag = list.FindOrAddJsonDeserialize("60", typeof(BindingFlags));
-
-        return list.AddRunMethod(GetField, declarer, new PersistentArgument(typeof(string)).FSetString(fieldName), typeBindingFlag);
+        var pc = list.AddPCall(typeof(Reflectors), nameof(Reflectors.GetField), typeof(Type), typeof(string));
+        list[pc].PersistentArguments[0].ToRetVal(declarer, typeof(Type));
+        list[pc].PersistentArguments[1].ToRetVal(declarer, typeof(string));
+        return list.Count - 1;
     }
     public static int AddArraySet(this List<PersistentCall> list, int array, int obj, int idx)
     {
-        var editorSetCall = new PersistentCall(typeof(UltNoodleRuntimeExtensions).GetMethod("ArrayItemSetter1", UltEventUtils.AnyAccessBindings), null);
-        editorSetCall.PersistentArguments[0].ToRetVal(array, typeof(Array));
-        editorSetCall.PersistentArguments[1].Int = idx;
-        editorSetCall.PersistentArguments[2].ToRetVal(obj, typeof(object));
-        list.Add(editorSetCall);
-        return list.Count - 1;
-
-        /*var ingameSetCall = new PersistentCall();
-        ingameSetCall.CopyFrom(editorSetCall);
-        ingameSetCall.FSetMethodName("System.Linq.Expressions.Interpreter.CallInstruction, System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e.ArrayItemSetter1");
-        ingameSetCall.FSetMethod(null);
-        list.Add(ingameSetCall);*/
+        var setCall = list.AddPCall(typeof(Accessors), "SetArrayElement", typeof(Array), typeof(int), typeof(object));
+        list[setCall].PersistentArguments[0].ToRetVal(array, typeof(Array));
+        list[setCall].PersistentArguments[1].FSetInt(idx);
+        list[setCall].PersistentArguments[2].ToRetVal(obj, typeof(object));
+        return setCall;
     }
     public static void AddArraySet(this List<PersistentCall> list, int array, PersistentArgument @const, int idx)
     {
-        var editorSetCall = new PersistentCall(typeof(UltNoodleRuntimeExtensions).GetMethod("ArrayItemSetter1", UltEventUtils.AnyAccessBindings), null);
-        editorSetCall.PersistentArguments[0].ToRetVal(array, typeof(Array));
-        editorSetCall.PersistentArguments[1].Int = idx;
-        editorSetCall.PersistentArguments[1].FSetString("System.Int, mscorlib");
-        editorSetCall.PersistentArguments[2] = @const;
-        if (@const.Type != PersistentArgumentType.String)
-            editorSetCall.PersistentArguments[2].FSetString("System.Object, mscorlib");
-        list.Add(editorSetCall);
-
-        /*var ingameSetCall = new PersistentCall();
-        ingameSetCall.CopyFrom(editorSetCall);
-        ingameSetCall.FSetMethodName("System.Linq.Expressions.Interpreter.CallInstruction, System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e.ArrayItemSetter1");
-        ingameSetCall.FSetMethod(null);
-        list.Add(ingameSetCall);*/
+        var setCall = list.AddPCall(typeof(Accessors), "SetArrayElement", typeof(Array), typeof(int), typeof(object));
+        list[setCall].PersistentArguments[0].ToRetVal(array, typeof(Array));
+        list[setCall].PersistentArguments[1].FSetInt(idx);
+        list[setCall].PersistentArguments[2] = @const;
+        return;
     }
     public static bool DebugLogsActive = false;
     public static SerializedNode CurrentNode;
-    public static void AddDebugLog(this List<PersistentCall> list, int retVal, bool useJson = false, bool useUnityJson = false)
+    public static void AddDebugLog(this List<PersistentCall> list, int retVal, bool useJson = false)
     {
         if (!DebugLogsActive && !CurrentNode.ForceDebugLogs) return;
         if (useJson)
         {
-            var jsonSerialize = new PersistentCall(useUnityJson ? JsonUtilitySeserializeMethod : JsonSeserializeMethod, null);
+            var jsonSerialize = new PersistentCall(JsonUtilitySeserializeMethod, null);
             jsonSerialize.PersistentArguments[0].ToRetVal(retVal, typeof(object));
             list.Add(jsonSerialize);
             var dbg2 = new PersistentCall(typeof(Debug).GetMethod("Log", new Type[] { typeof(object) }), null);
@@ -439,8 +422,6 @@ public static class UltNoodleRuntimeExtensions
         dbg.PersistentArguments[0].FSetType(PersistentArgumentType.String).FSetString(str);
         list.Add(dbg);
     }
-    public static MethodInfo MethodInfoInvoke = Type.GetType("System.SecurityUtils, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true, true).GetMethod("MethodInfoInvoke", UltEventUtils.AnyAccessBindings, null,
-                new Type[] { typeof(MethodInfo), typeof(object), typeof(object[]) }, null);
     public static int AddRunMethod(this List<PersistentCall> list, int methodIdx, int objIdx, params object[] @params)
         => list.AddRunDbgMethod(methodIdx, objIdx, false, @params);
     public static int AddRunDbgMethod(this List<PersistentCall> list, int methodIdx, int objIdx, bool debug, object[] @params)
@@ -462,39 +443,11 @@ public static class UltNoodleRuntimeExtensions
             }
         }
 
-        if (debug)
-        {
-            list.AddDebugLog("Targ MethodInfo:");
-            list.AddDebugLog(methodIdx);
-            list.AddDebugLog("Filled a Param Array for Run:");
-            for (int i = 0; i < @params.Length; i++)
-            {
-                if (@params[i] == null)
-                {
-                    list.AddDebugLog("null for " + i);
-                }
-                else if (@params[i] is int iii)
-                {
-                    list.AddDebugLog(i + " is retval:");
-                    list.AddDebugLog((int)@params[i]);
-                }
-                else
-                {
-                    list.AddDebugLog("advanced for " + i);
-                }
-            }
-        }
-            
+        var invok = list.AddPCall(typeof(Reflectors), nameof(Reflectors.Invoke), typeof(MethodInfo), typeof(object), typeof(object[]));
+        list[invok].PersistentArguments[0].ToRetVal(methodIdx, typeof(MethodInfo));
+        list[invok].PersistentArguments[2].ToRetVal(objIdx, typeof(object));
+        list[invok].PersistentArguments[2].ToRetVal(paramArr, typeof(object[]));
 
-        var invokeCall = new PersistentCall(MethodInfoInvoke, null);
-        invokeCall.PersistentArguments[0].ToRetVal(methodIdx, typeof(MethodInfo));
-        if (objIdx < 0)
-            invokeCall.PersistentArguments[1].FSetString(typeof(object).AssemblyQualifiedName)
-                .FSetType(PersistentArgumentType.Object).FSetInt(0);
-        else
-            invokeCall.PersistentArguments[1].ToRetVal(objIdx, typeof(object));
-        invokeCall.PersistentArguments[2].ToRetVal(paramArr, typeof(object[]));
-        list.Add(invokeCall);
         return list.Count - 1;
     }
     public static int AddRunMethod(this List<PersistentCall> list, MethodInfo method, int objIdx, params object[] @params)

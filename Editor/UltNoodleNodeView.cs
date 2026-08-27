@@ -1,14 +1,18 @@
 #if UNITY_EDITOR
+using Newtonsoft.Json;
 using NoodledEvents;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
 using UltEvents;
 using UnityEditor;
 using UnityEditor.Experimental.GraphView;
 using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.Assertions.Must;
 using UnityEngine.UIElements;
 
 public class UltNoodleNodeView : Node
@@ -468,23 +472,95 @@ public class UltNoodleNodeView : Node
             textField.value = input.DefaultStringValue ?? "";
             field = textField;
 
-            // Manual "change output type for delegates.Create" node
-            // This is a bodge, The correct course of action here was to make
-            // & use a "dynamic NodeDef" api
-            // TODO i supposed
-            void UpdateDelegateOutput()
+            bool dead = false;
+            void OnChanged()
             {
-                if (Node.Name.StartsWith("delegates.Create_with")
-                 && input.Name.StartsWith("Param Type"))
+                if (dead) return;
+                Type choice = Type.GetType(input.DefaultStringValue, false, true);
+                if (choice != null) 
                 {
-                    int paramNum = int.Parse(input.Name.Replace("Param Type ", ""));
-                    Type t = null;
-                    try
+                    if (!(Node.Book is ObjectMethodCookBook || Node.Book is StaticMethodCookBook))
+                        return;
+
+                    SerializedMethod m = JsonUtility.FromJson<SerializedMethod>(Node.BookTag);
+                    if (!m.Method.ContainsGenericParameters)
+                        return;
+
+                    var choices = Node.DataInputs.Select(din => Type.GetType(din.DefaultStringValue ?? "", false, true)).ToArray();
+                    if (choices.Any(t => t == null)) return;
+
+                    Type declaringType;
+                    int typeGens = m.DeclaringType.Type.GetGenericArguments().Length;
+                    if (typeGens != 0)
+                        declaringType = m.DeclaringType.Type.MakeGenericType(Node.DataInputs.Take(typeGens).Select(din => Type.GetType(din.DefaultStringValue, false, true)).ToArray());
+                    else declaringType = m.DeclaringType;
+
+
+                    SerializedType[] newParamz = (SerializedType[])m.Parameters.Clone(); // we need a Type[] of the targ methods params, but generics prank us
+                    Type[] typeBaseGens = null;
+                    for (int i = 0; i < newParamz.Length; i++)
                     {
-                        t = Type.GetType(input.DefaultStringValue, true, true);
+                        newParamz[i] = newParamz[i].Clone();
+                        if (newParamz[i].IsGeneric)
+                        {
+                            typeBaseGens ??= m.DeclaringType.Type.GetGenericArguments();
+                            for (int j = 0; j < typeBaseGens.Length; j++)
+                                if (newParamz[i].Equals(typeBaseGens[j]))
+                                    newParamz[i] = choices[j];
+                        }
                     }
-                    catch (Exception) { t = typeof(object); }
-                    Node.DataOutputs[paramNum + 1].Type = t;
+
+                    if (m.BaseGenericParameters.Length != 0)
+                        for (int i = 0; i < newParamz.Length; i++)
+                            if (newParamz[i].IsGeneric)
+                                for (int j = 0; j < m.BaseGenericParameters.Length; j++)
+                                    if (m.BaseGenericParameters[j].Equals(newParamz[i]))
+                                    {
+                                        newParamz[i] = choices[j + (typeBaseGens?.Length ?? 0)];
+                                        break;
+                                    }
+                    // now we must get the final method podsgjjopdjfdsj
+                    MethodInfo finalMeth = null;
+                    foreach (var fm in declaringType.GetMethods((BindingFlags)60))
+                    {
+                        if (fm.Name != m.Method.Name) continue;
+                        if (fm.GetParameters().Length != m.Parameters.Length)
+                            continue;
+
+                        MethodInfo cur = fm;
+                        if (!m.BaseGenericParameters.IsEmpty())
+                        {
+                            if (fm.GetGenericArguments().Length != m.BaseGenericParameters.Length) continue;
+                            int i = 0;
+                            if (!fm.GetGenericArguments().All(arg => m.BaseGenericParameters[i++].Equals(arg))) continue;
+                            cur = fm.MakeGenericMethod(choices.Skip(typeGens).ToArray());
+                        }
+
+                        int j = 0;
+                        if (!cur.GetParameters().All(p => p.ParameterType == newParamz[j++].Type)) continue;
+                        finalMeth = cur;
+                        break;
+                    }
+                    if (finalMeth == null) return;
+
+                    SerializedNode replacement = UltNoodleEditor.Editor.CurrentBowl.AddNode(finalMeth.DeclaringType.GetFriendlyName() + "." + finalMeth.Name, Node.Book);
+                    replacement.Position = Node.Position;
+                    replacement.AddFlowIn("Exec");
+                    replacement.AddFlowOut("Done");
+                    if (finalMeth.ReturnType != typeof(void))
+                        replacement.AddDataOut(finalMeth.ReturnType.Name, finalMeth.ReturnType);
+                    if (!finalMeth.IsStatic)
+                        replacement.AddDataIn(finalMeth.DeclaringType.GetFriendlyName(), finalMeth.DeclaringType);
+                    foreach (var p in finalMeth.GetParameters())
+                        replacement.AddDataIn(p.Name, p.ParameterType);
+                    replacement.BookTag = JsonUtility.ToJson(new SerializedMethod(finalMeth));
+                    
+
+                    UltNoodleEditor.Editor.TreeView.DeleteElements(new[] { this });
+                    dead = true;
+                    var newNode = new UltNoodleNodeView(replacement);
+                    newNode.OnNodeSelected = UltNoodleEditor.Editor.TreeView.OnNodeSelected;
+                    UltNoodleEditor.Editor.TreeView.AddElement(newNode);
                 }
             }
 
@@ -494,8 +570,7 @@ public class UltNoodleNodeView : Node
                 if (TypeTranslator.SimpleNames2Types.TryGetValue(textField.value.ToLower(), out Type v))
                 {
                     textField.value = string.Join(',', v.AssemblyQualifiedName.Split(',').Take(2));
-                    input.DefaultStringValue = textField.value;
-                    UpdateDelegateOutput();
+                    input.DefaultStringValue = textField.value; OnChanged();
                     return;
                 }
                 foreach (Type t in UltNoodleEditor.SearchableTypes)
@@ -503,14 +578,14 @@ public class UltNoodleNodeView : Node
                     if (string.Compare(t.Name, textField.value, StringComparison.CurrentCultureIgnoreCase) == 0)
                     {
                         textField.value = string.Join(',', t.AssemblyQualifiedName.Split(',').Take(2));
-                        input.DefaultStringValue = textField.value;
-                        UpdateDelegateOutput();
+                        input.DefaultStringValue = textField.value; OnChanged();
                         return;
                     }
                 }
 
                 // string doesn't match any type name, might be raw gettype input
                 input.DefaultStringValue = textField.value;
+                OnChanged();
             }
 
             textField.RegisterCallback<KeyDownEvent>(e =>
@@ -518,16 +593,12 @@ public class UltNoodleNodeView : Node
                 if (e.keyCode == KeyCode.Return)
                     TryUpdateType();
                 input.DefaultStringValue = textField.value;
-                UpdateDelegateOutput();
             });
             textField.RegisterCallback<FocusOutEvent>(e =>
             {
                 TryUpdateType();
                 input.DefaultStringValue = textField.value;
-                UpdateDelegateOutput();
             });
-
-            UpdateDelegateOutput();
         }
 
         if (field != null)

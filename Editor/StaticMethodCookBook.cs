@@ -52,6 +52,21 @@ public class StaticMethodCookBook : CookBook
                     if (parames.Length == 0) descriptiveText += "()";
                     else
                     {
+                        if (meth.GetGenericArguments().Length != 0)
+                        {
+                            descriptiveText += "<";
+                            searchText += "<";
+                            foreach (var garg in meth.GetGenericArguments())
+                            {
+                                searchText += $"{garg.Name}, ";
+                                descriptiveText += $"{garg.Name}, ";
+                            }
+                            descriptiveText = descriptiveText.Substring(0, descriptiveText.Length - 2);
+                            searchText = searchText.Substring(0, searchText.Length - 2);
+                            searchText += ">";
+                            descriptiveText += ">";
+                        }
+
                         descriptiveText += "(";
                         searchText += "(";
                         foreach (var param in parames)
@@ -82,12 +97,27 @@ public class StaticMethodCookBook : CookBook
                     var newDef = new NodeDef(this, t.GetFriendlyName() + "." + meth.Name,
                         inputs: () =>
                         {
+                            if (meth.ContainsGenericParameters) // shoot
+                            {
+                                Type[] targs = meth.DeclaringType.GetGenericArguments();
+                                Type[] margs = meth.GetGenericArguments();
+                                Pin[] genPins = new Pin[targs.Length + margs.Length];
+                                for (int i = 0; i < targs.Length; i++)
+                                    genPins[i] = new Pin(targs[i].Name, typeof(Type), true);
+                                for (int i = targs.Length; i < (targs.Length + margs.Length); i++)
+                                    genPins[i] = new Pin(margs[i - targs.Length].Name, typeof(Type), true);
+                                return genPins;
+                            }
+
                             var @params = meth.GetParameters();
                             if (@params == null || @params.Length == 0) return new Pin[] { new NodeDef.Pin(execPinMsg) };
                             return @params.Select(p => new Pin(p.GetParamName(brackets: true), p.ParameterType)).Prepend(new NodeDef.Pin(execPinMsg)).ToArray();
                         },
                         outputs: () =>
                         {
+                            if (meth.ContainsGenericParameters)
+                                return new Pin[0];
+
                             var pins = new List<Pin>() { new NodeDef.Pin("Done") };
 
                             if (meth.GetRetType() != typeof(void))
@@ -133,7 +163,7 @@ public class StaticMethodCookBook : CookBook
                 break;
             }
         }
-        if (hasRefParam) // just pass compilation off to the Object Method Cook Book (I repurposed it :3 techdebt my beloved)
+        if (hasRefParam || meth.Method.DeclaringType.IsConstructedGenericType || meth.Method.IsConstructedGenericMethod) // just pass compilation off to the Object Method Cook Book (I repurposed it :3 techdebt my beloved)
         {
             // no singleton pattern </3
             UltNoodleEditor.AllBooks.FirstOrDefault(b => b.GetType() == typeof(ObjectMethodCookBook))

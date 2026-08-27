@@ -216,7 +216,7 @@ namespace NoodledEvents
                 {
                     // People dont typically have warnings on in the log
                     Debug.LogWarning("A data redirect node is connected to a node on the right but not the left!\n" +
-                        $"Method of node is {TargCall.MethodName}");
+                        $"Method of node is {TargCall.MemberName}");
                     // So il make the recieved input a proper null instead of leaving None or ret -1
                     // I think that new nodes with object parameters should be initialized with this instead of none, as it's more intuitive
                     TargCall.PersistentArguments[TargInput] = new PersistentArgument().ToObjVal(null, TargInwardType);

@@ -43,6 +43,11 @@ namespace NoodledEvents
             return types.ToArray();
         }
 
+        public static void ConnectTo(this NoodleDataInput @in, UltEvent evt, PersistentCall pcall, int arg, Transform dataroot)
+        {
+
+        }
+
         public static PersistentArgumentType GetPCallType(this NoodleDataInput @in)
         {
             if (@in.Type == typeof(object)) 
