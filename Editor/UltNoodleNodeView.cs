@@ -477,10 +477,10 @@ public class UltNoodleNodeView : Node
             {
                 if (dead) return;
                 Type choice = Type.GetType(input.DefaultStringValue, false, true);
-                if (choice != null) 
+                if (choice == null) return;
+                
+                if (Node.Book is ObjectMethodCookBook || Node.Book is StaticMethodCookBook)
                 {
-                    if (!(Node.Book is ObjectMethodCookBook || Node.Book is StaticMethodCookBook))
-                        return;
 
                     SerializedMethod m = JsonUtility.FromJson<SerializedMethod>(Node.BookTag);
                     if (!m.Method.ContainsGenericParameters)
@@ -554,11 +554,42 @@ public class UltNoodleNodeView : Node
                     foreach (var p in finalMeth.GetParameters())
                         replacement.AddDataIn(p.Name, p.ParameterType);
                     replacement.BookTag = JsonUtility.ToJson(new SerializedMethod(finalMeth));
-                    
+
 
                     UltNoodleEditor.Editor.TreeView.DeleteElements(new[] { this });
                     dead = true;
                     var newNode = new UltNoodleNodeView(replacement);
+                    newNode.OnNodeSelected = UltNoodleEditor.Editor.TreeView.OnNodeSelected;
+                    UltNoodleEditor.Editor.TreeView.AddElement(newNode);
+                }
+                else if (Node.Book is ObjectFieldCookBook)
+                {
+                    SerializedField fiel = JsonUtility.FromJson<SerializedField>(Node.BookTag);
+                    if (!fiel.Field.DeclaringType.ContainsGenericParameters) return;
+
+                    var choices = Node.DataInputs.Select(din => Type.GetType(din.DefaultStringValue ?? "", false, true)).ToArray();
+                    if (choices.Any(t => t == null)) return;
+
+                    Type trueType = fiel.Field.DeclaringType.MakeGenericType(choices.ToArray());
+                    FieldInfo trueField = trueType.GetField(fiel.Field.Name, (BindingFlags)60);
+
+                    bool @static = fiel.Field.IsStatic;
+                    bool setter = Node.Name.Contains("setf_");
+
+                    SerializedNode newNod = UltNoodleEditor.Editor.CurrentBowl.AddNode((setter ? "Set " : "Get ") + trueField.DeclaringType.GetFriendlyName() + "." + trueField.Name, Node.Book);
+                    newNod.BookTag = JsonUtility.ToJson(new SerializedField() { Field = trueField });
+                    newNod.Position = Node.Position;
+                    newNod.AddFlowIn((setter ? 's' : 'g') + "et");
+                    newNod.AddFlowOut((setter ? 's' : 'g') + "ot");
+                    if (!@static)
+                        newNod.AddDataIn(trueField.DeclaringType.GetFriendlyName(), trueField.DeclaringType);
+                    if (setter)
+                        newNod.AddDataIn(trueField.FieldType.GetFriendlyName(), trueField.FieldType);
+                    else newNod.AddDataOut(trueField.FieldType.GetFriendlyName(), trueField.FieldType);
+
+                    UltNoodleEditor.Editor.TreeView.DeleteElements(new[] { this });
+                    dead = true;
+                    var newNode = new UltNoodleNodeView(newNod);
                     newNode.OnNodeSelected = UltNoodleEditor.Editor.TreeView.OnNodeSelected;
                     UltNoodleEditor.Editor.TreeView.AddElement(newNode);
                 }

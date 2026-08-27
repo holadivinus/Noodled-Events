@@ -1,10 +1,12 @@
 ﻿#if UNITY_EDITOR
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Linq;
 using System.Reflection;
 using UltEvents;
 using UnityEngine;
+using WebSocketSharp;
 
 namespace NoodledEvents
 {
@@ -19,13 +21,6 @@ namespace NoodledEvents
             // needs bowl
             return SerializedBowl.Create(holder, fieldType, eventFieldPath);
         }
-        /*private static MethodInfo GetTyper = typeof(Type).GetMethod("GetType", new[] { typeof(string), typeof(bool), typeof(bool) });
-        public static int FindOrAddTypePCall(this List<PersistentCall> calls)
-        {
-            var existing = calls.FirstOrDefault(c => c.Method == GetTyper && c.PersistentArguments[0].Type == PersistentArgumentType.String 
-            && c.PersistentArguments[0].String );
-            if (existing != nu)
-        }*/
 
         public static Type[] GetEvtGenerics(this Type evtType)
         {
@@ -33,19 +28,37 @@ namespace NoodledEvents
             List<Type> types = new List<Type>();
             while(evtType != typeof(UltEventBase))
             {
-                //foreach (var item in evtType.GetGenericArguments())
-                //{
-                //    Debug.Log(item);
-                //}
                 types.InsertRange(0, evtType.GetGenericArguments());
                 evtType = evtType.BaseType;
             }
             return types.ToArray();
         }
-
-        public static void ConnectTo(this NoodleDataInput @in, UltEvent evt, PersistentCall pcall, int arg, Transform dataroot)
+        public static void CompileNext(this SerializedNode node, UltEventBase evt, Transform dataRoot)
         {
+            var nextNode = node.FlowOutputs[0].Target?.Node;
+            if (nextNode != null)
+                nextNode.Book.CompileNode(evt, nextNode, dataRoot);
+        }
 
+        // pcall is expected to not be in the event yet
+        public static void QuickCompile(this NoodleDataInput @in, UltEventBase evt, PersistentCall pcall, int arg, Transform dataroot)
+            => QuickCompile(@in, pcall.Method, evt, pcall, arg, dataroot);
+        public static void QuickCompile(this NoodleDataInput @in, MethodBase meth, UltEventBase evt, PersistentCall pcall, int arg, Transform dataroot)
+            => QuickCompile(@in, meth.GetParameters()[arg].ParameterType, evt, pcall, arg, dataroot);
+        public static void QuickCompile(this NoodleDataInput @in, Type realType, UltEventBase evt, PersistentCall pcall, int arg, Transform dataroot)
+        {
+            if (@in.Source == null) // const
+            {
+                pcall.PersistentArguments[arg].SafeSetValue(realType, @in.GetDefault());
+                @in.CompCall = pcall;
+                @in.CompArg = pcall.PersistentArguments[arg];
+                @in.CompEvt = evt;
+                return;
+            }
+            new CookBook.PendingConnection(@in.Source, evt, pcall, arg).Connect(dataroot);
+            @in.CompEvt = evt;
+            @in.CompCall = pcall;
+            @in.CompArg = pcall.PersistentArguments[arg];
         }
 
         public static PersistentArgumentType GetPCallType(this NoodleDataInput @in)

@@ -235,10 +235,6 @@ namespace NoodledEvents
                 {
                     // Source evt != targ event.
                     // to transfer data, we need a temp component to store data in
-
-                    // for UnityEngine.Object, this is easy
-                    // all the other types (int, float, color, bool) are todo.
-
                     var SourceEvent = SourceEvents[0];
 
                     Type transferredType = TargInwardType;
@@ -302,18 +298,26 @@ namespace NoodledEvents
                 {
                     var o = new UnityEngine.UIElements.Button(() =>
                     {
-                        if (UltNoodleEditor.Editor == null) return;
-                        UltNoodleBowl bowl = UltNoodleEditor.Editor.CurrentBowl;
-                        if (bowl == null) return;
-                        var nod = bowl.AddNode(def.Name, book).MatchDef(def);
+                        try
+                        {
+                            if (UltNoodleEditor.Editor == null) return;
+                            UltNoodleBowl bowl = UltNoodleEditor.Editor.CurrentBowl;
+                            if (bowl == null) return;
+                            var nod = bowl.AddNode(def.Name, book).MatchDef(def);
 
-                        nod.BookTag = def.BookTag != string.Empty ? def.BookTag : def.Name;
+                            nod.BookTag = def.BookTag != string.Empty ? def.BookTag : def.Name;
 
-                        nod.Position = UltNoodleEditor.Editor.TreeView.NewNodeSpawnPos;
-                        bowl.Validate();
-                        UltNoodleEditor.Editor.TreeView.RenderNewNodes();
+                            nod.Position = UltNoodleEditor.Editor.TreeView.NewNodeSpawnPos;
+                            bowl.Validate();
+                            UltNoodleEditor.Editor.TreeView.RenderNewNodes();
 
-                        UltNoodleSearchWindow.ForceClose();
+                            UltNoodleSearchWindow.ForceClose();
+                        }
+                        catch (Exception ex) 
+                        {
+                            Debug.LogException(ex);
+                            throw ex;
+                        }
                     });
                     o.text = searchTextOverride == string.Empty ? def.Name : searchTextOverride;
                     o.tooltip = tooltipOverride == string.Empty ? o.text : tooltipOverride;

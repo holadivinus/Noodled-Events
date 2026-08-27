@@ -35,25 +35,25 @@ public static class UltNoodleRuntimeExtensions
         => s_PersistentArgumentsGetSet.SetValue(call, args);
     public static PersistentArgument FSetType(this PersistentArgument arg, PersistentArgumentType t)
     { s_PersistentArgumentTypeGetSet.SetValue(arg, t); return arg; }
-    public static PersistentArgument SafeSetValue(this PersistentArgument arg, object val)
+    public static PersistentArgument SafeSetValue(this PersistentArgument arg, Type t, object @const)
     {
+        arg.FSetType((@const == null ? t : @const.GetType()).GetArgType());
 
-        if (val == null || val.ToString() == "null")// kms
+
+
+        if (arg.Type == PersistentArgumentType.None || @const == null || (t != typeof(string) && @const.ToString() == "null"))// kms
         {
-
-            if (Type.GetType(arg.FGetString()) != typeof(Type))
-                if (arg.Type == PersistentArgumentType.ReturnValue || arg.Type == PersistentArgumentType.None || arg.Type == PersistentArgumentType.Object)
-                    if (string.IsNullOrWhiteSpace(arg.FGetString()))
-                        arg.FSetType(PersistentArgumentType.Object).FSetString(typeof(object).AssemblyQualifiedName);
-
+            arg.FSetType(PersistentArgumentType.Object);
+            arg.FSetObject(null);
+            arg.FSetString(t.AssemblyQualifiedName);
             return arg;
         }
-        if (val.GetType().IsEnum)
+        if (@const.GetType().IsEnum)
         {
-            arg.Value = val;
-            arg.FSetString(val.GetType().AssemblyQualifiedName);
+            arg.Value = @const;
+            arg.FSetString(@const.GetType().AssemblyQualifiedName);
         }
-        else arg.Value = val;
+        else arg.Value = @const;
         return arg;
     }
     public static PersistentArgumentType FGetType(this PersistentArgument arg)
@@ -606,22 +606,23 @@ public static class TypeTranslator
 
     public static string GetFriendlyName(this Type type, Dictionary<Type, string> translations)
     {
-        if (translations.ContainsKey(type))
-            return translations[type];
+        if (translations.TryGetValue(type, out string name))
+            return name;
         else if (type.IsArray)
         {
             var rank = type.GetArrayRank();
             var commas = rank > 1
                 ? new string(',', rank - 1)
                 : "";
-            return GetFriendlyName(type.GetElementType(), translations) + $"[{commas}]";
+
+            return translations[type] = GetFriendlyName(type.GetElementType(), translations) + $"[{commas}]";
         }
         else if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Nullable<>))
-            return type.GetGenericArguments()[0].GetFriendlyName() + "?";
+            return translations[type] = type.GetGenericArguments()[0].GetFriendlyName() + "?";
         else if (type.IsGenericType)
-            return type.Name.Split('`')[0] + "<" + string.Join(", ", type.GetGenericArguments().Select(x => GetFriendlyName(x)).ToArray()) + ">";
+            return translations[type] = type.Name.Split('`')[0] + "<" + string.Join(", ", type.GetGenericArguments().Select(x => GetFriendlyName(x)).ToArray()) + ">";
         else
-            return type.Name;
+            return translations[type] = type.Name;
     }
 
     public static string GetFriendlyName(this Type type)

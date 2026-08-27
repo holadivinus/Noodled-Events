@@ -141,7 +141,7 @@ namespace NoodledEvents
 
             try
             {
-                EntryNode.Compile(LastGenerated.transform);
+                EntryNode.FirstCompilation(LastGenerated.transform);
             }
             catch (Exception e) 
             {

@@ -11,15 +11,25 @@ namespace NoodledEvents
     {
         public FieldInfo Field 
         {
-            get => f ??= Type.GetType(_assemblyTypeName).GetField(_fieldName, UltEventUtils.AnyAccessBindings);
+            get
+            {
+                if (_assemblyTypeName != null && _assemblyTypeName.Length > 0)
+                {
+                    _declaringType = new SerializedType(Type.GetType(_assemblyTypeName));
+                    _assemblyTypeName = null;
+                }
+                return f ??= _declaringType.Type.GetField(_fieldName, UltEventUtils.AnyAccessBindings);
+            }
             set
             {
                 f = value;
-                _assemblyTypeName = f.DeclaringType.AssemblyQualifiedName;
+                _declaringType = value.DeclaringType;
                 _fieldName = f.Name;
+                _assemblyTypeName = null;
             }
         }
         private FieldInfo f;
+        [SerializeField] SerializedType _declaringType;
         [SerializeField] string _assemblyTypeName;
         [SerializeField] string _fieldName;
     }

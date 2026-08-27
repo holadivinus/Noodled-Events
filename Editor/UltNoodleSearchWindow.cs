@@ -211,6 +211,11 @@ public class UltNoodleSearchWindow : EditorWindow
 
     private void SetSearchFilter(bool pinIn, Type t)
     {
+
+
+        
+
+
         // lets cache the searchables
 
         // reset FilteredNodeDefs
@@ -223,31 +228,41 @@ public class UltNoodleSearchWindow : EditorWindow
         {
             try
             {
-                foreach (var pin in pinIn ? node.Inputs : node.Outputs)
-                {
-                    if (pin.Flow) continue;
-
-                    if ((pinIn ? pin.Type : t).IsAssignableFrom(pinIn ? t : pin.Type))
+                var pinz = pinIn ? node.Inputs : node.Outputs;
+                foreach (var pin in pinz)
+                    if (pin.Type == t)
                     {
                         FilteredNodeDefs.Add(node);
                         break;
                     }
-                }
             }
             catch (TypeLoadException) { /* ignore evil types */ }
         }
 
-        FilteredNodeDefs.Sort((a, b) =>
-        {
-            var aTs = pinIn ? a.Inputs : a.Outputs;
-            var bTs = pinIn ? b.Inputs : b.Outputs;
-            bool aHasT = aTs.Any(p => p.Type == t);
-            bool bHasT = bTs.Any(p => p.Type == t);
-            if (aHasT && !bHasT) return -1;
-            if (aHasT == bHasT) return 0;
-            if (bHasT && !aHasT) return 1;
-            throw new NotImplementedException();
-        });
+        
+        if (pinIn)
+            FilteredNodeDefs.Sort((a, b) =>
+            {
+                bool aIsInstance = a.CookBook == ObjectMethodCookBook.Instance && a.Inputs[1].Type == t;
+                bool bIsInstance = b.CookBook == ObjectMethodCookBook.Instance && b.Inputs[1].Type == t;
+                if (aIsInstance && bIsInstance) return 0;
+                if (aIsInstance) return -1;
+                if (bIsInstance) return 1;
+
+                // non-instance, sort least Transform usage to most (the far end of most is stupid)
+                var aTs = a.Inputs;
+                var bTs = b.Inputs;
+                int aPinC = 0;
+                foreach (var aPin in aTs)
+                    if (aPin.Type == t) aPinC++;
+                int bPinC = 0;
+                foreach (var bPin in bTs)
+                    if (bPin.Type == t) bPinC++;
+
+                if (aPinC < bPinC) return -1;
+                if (aPinC == bPinC) return 0;
+                return 1;
+            });
     }
 
     private void SearchTypes(int findNum)
@@ -292,11 +307,13 @@ public class UltNoodleSearchWindow : EditorWindow
                 _searchText.style.display = DisplayStyle.Flex;
             }
 
+            bool skipType = FilteredNodeDefs != UltNoodleEditor.AllNodeDefs;
+
             // Collect first x that match
             int i = 0;
             for (; j < FilteredNodeDefs.Count; j++)
             {
-                CookBook.NodeDef nd = FilteredNodeDefs[j];
+                CookBook.NodeDef nd = FilteredNodeDefs[j]; 
                 i++;
                 _searchText.text = "(" + Mathf.RoundToInt(Mathf.Clamp(j * 100 / (float)FilteredNodeDefs.Count, 0, 100)) + "%)";
 
@@ -312,13 +329,25 @@ public class UltNoodleSearchWindow : EditorWindow
 
                 if (BookFilters.ContainsKey(nd.CookBook.GetType()) && !BookFilters[nd.CookBook.GetType()]) continue;
 
-                // Primary filter, either strict startswith or loose compare
-                if (nd.Name.StartsWith(targetSearch, StringComparison.CurrentCultureIgnoreCase))
+                if (!skipType)
+                {
+                    // Primary filter, either strict startswith or loose compare
+                    if (nd.Name.StartsWith(targetSearch, StringComparison.CurrentCultureIgnoreCase))
+                    {
+                        // Secondary filter, second part compare check
+                        if ((splitResults != null) && !CompareString(nd.Name, splitResults[1]))
+                            continue;
+
+                        dispNum--;
+                        _searchedTypes.Add(nd.SearchItem);
+                    }
+                }
+                else
                 {
                     // Secondary filter, second part compare check
-                    if ((splitResults != null) && !CompareString(nd.Name, splitResults[1]))
+                    if (!CompareString(nd.Name, targetSearch))
                         continue;
-
+                     
                     dispNum--;
                     _searchedTypes.Add(nd.SearchItem);
                 }

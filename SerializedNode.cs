@@ -122,7 +122,7 @@ namespace NoodledEvents
 
         [NonSerialized] public UltNoodleNodeView CurrentUI;
 
-        public void Compile(Transform dataRoot)
+        public void FirstCompilation(Transform dataRoot)
         {
             // on compile, data outputs keep a nonserialized "compdata" obj that detail how to fetch them
             // for persistant calls it's just their idx,

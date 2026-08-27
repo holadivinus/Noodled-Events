@@ -33,7 +33,6 @@ public class ObjectFieldCookBook : CookBook
         {
             cts.Cancel();
         };
-
         var p = Task.Run(() => Parallel.ForEach<Type>(UltNoodleEditor.SearchableTypes, options, (t) =>
         {
             try
@@ -41,20 +40,65 @@ public class ObjectFieldCookBook : CookBook
                 List<NodeDef> newDefs = new();
                 foreach (var field in t.GetFields(UltEventUtils.AnyAccessBindings))
                 {
+                    if (field.DeclaringType.ContainsGenericParameters)
+                    {
+                        var gatter =
+                        (new NodeDef(this, $"{t.GetFriendlyName()}.getf_{field.Name}",
+                            inputs: () =>
+                            {
+                                var gar = field.DeclaringType.GetGenericArguments();
+                                Pin[] o = new Pin[gar.Length];
+                                for (int j = 0; j < gar.Length; j++)
+                                {
+                                    Type t = gar[j];
+                                    o[j] = new Pin(t.Name, typeof(Type));
+                                }
+                                return o;
+                            },
+                            outputs: () => Array.Empty<Pin>(),
+                            bookTag: JsonUtility.ToJson(new SerializedField() { Field = field }),
+                            tooltipOverride: $"{t.Namespace}.{t.GetFriendlyName()}.getf_{field.Name}",
+                            searchTextOverride: (field.IsStatic ? $"static {t.GetFriendlyName()}.getf_{field.Name}" : string.Empty))
+                        );
+                        newDefs.Add(gatter);
+                        var satter =
+                        (new NodeDef(this, $"{t.GetFriendlyName()}.setf_{field.Name}",
+                            inputs: () =>
+                            {
+                                var gar = field.DeclaringType.GetGenericArguments();
+                                Pin[] o = new Pin[gar.Length];
+                                for (int j = 0; j < gar.Length; j++)
+                                {
+                                    Type t = gar[j];
+                                    o[j] = new Pin(t.Name, typeof(Type));
+                                }
+                                return o;
+                            },
+                            outputs: () => Array.Empty<Pin>(),
+                            bookTag: JsonUtility.ToJson(new SerializedField() { Field = field }),
+                            tooltipOverride: $"{t.Namespace}.{t.GetFriendlyName()}.setf_{field.Name}, {t.Assembly.FullName.Split(',')[0]}",
+                            searchTextOverride: (field.IsStatic ? $"static {t.GetFriendlyName()}.setf_{field.Name}" : string.Empty))
+                        );
+                        newDefs.Add(satter);
+                        UltNoodleEditor.MainThread.Enqueue(() => MyDefs.Add(field, (gatter, satter)));
+                        continue;
+                    }
                     var getter =
                         (new NodeDef(this, $"{t.GetFriendlyName()}.getf_{field.Name}",
-                            inputs: () => field.IsStatic ? new Pin[] { new Pin("Reflection Get") } : new Pin[] { new Pin("Reflection Get"), new Pin(t.GetFriendlyName(), t) },
+                            inputs: () => field.IsStatic ? new Pin[] { new Pin("Get") } : new Pin[] { new Pin("Get"), new Pin(t.GetFriendlyName(), t) },
                             outputs: () => new[] { new NodeDef.Pin("got"), new NodeDef.Pin(field.Name, field.FieldType) },
                             bookTag: JsonUtility.ToJson(new SerializedField() { Field = field }),
-                            tooltipOverride: $"{t.Namespace}.{t.GetFriendlyName()}.getf_{field.Name} (Reflection)")
+                            tooltipOverride: $"{t.Namespace}.{t.GetFriendlyName()}.getf_{field.Name}",
+                            searchTextOverride: (field.IsStatic ? $"static {t.GetFriendlyName()}.getf_{field.Name}" : string.Empty))
                         );
                     newDefs.Add(getter);
                     var setter =
                     (new NodeDef(this, $"{t.GetFriendlyName()}.setf_{field.Name}",
-                        inputs: () => field.IsStatic ? new Pin[] { new Pin("Reflection Set"), new NodeDef.Pin(field.Name, field.FieldType) } : new Pin[] { new Pin("Reflection Set"), new Pin(t.GetFriendlyName(), t), new NodeDef.Pin(field.Name, field.FieldType) },
+                        inputs: () => field.IsStatic ? new Pin[] { new Pin("Set"), new NodeDef.Pin(field.Name, field.FieldType) } : new Pin[] { new Pin("Set"), new Pin(t.GetFriendlyName(), t), new NodeDef.Pin(field.Name, field.FieldType) },
                         outputs: () => new[] { new NodeDef.Pin("sot") },
                         bookTag: JsonUtility.ToJson(new SerializedField() { Field = field }),
-                        tooltipOverride: $"{t.Namespace}.{t.GetFriendlyName()}.setf_{field.Name} (Reflection), {t.Assembly.FullName.Split(',')[0]}")
+                        tooltipOverride: $"{t.Namespace}.{t.GetFriendlyName()}.setf_{field.Name}, {t.Assembly.FullName.Split(',')[0]}",
+                            searchTextOverride: (field.IsStatic ? $"static {t.GetFriendlyName()}.setf_{field.Name}" : string.Empty))
                     );
                     newDefs.Add(setter);
                     UltNoodleEditor.MainThread.Enqueue(() => MyDefs.Add(field, (getter, setter)));
@@ -74,213 +118,86 @@ public class ObjectFieldCookBook : CookBook
         SerializedField field = JsonUtility.FromJson<SerializedField>(node.BookTag);
         evt.EnsurePCallList();
 
-        
-        // So only 1 pcall needs to be changed for get/set
-        // still will be 25~+ nodes tho :/
+        bool setter = field.Field.IsStatic ? node.DataInputs.Length == 1 : node.DataInputs.Length == 2;
 
-        int typeStringArr = evt.PersistentCallsList.FindOrAddGetTyper<string[]>();
-
-        PersistentCall name2arr = new PersistentCall(typeof(JsonConvert).GetMethod("DeserializeObject", new Type[] { typeof(string), typeof(Type) }), null);
-        name2arr.PersistentArguments[0].String = $"[\"{field.Field.Name}\"]";
-        name2arr.PersistentArguments[1].ToRetVal(typeStringArr, typeof(Type));
-        evt.PersistentCallsList.Add(name2arr);
-
-        int typeBindingFlagArr = evt.PersistentCallsList.FindOrAddGetTyper<BindingFlags[]>();
-
-        PersistentCall getBindingFlag = new PersistentCall(typeof(JsonConvert).GetMethod("DeserializeObject", new Type[] { typeof(string), typeof(Type) }), null);
-        getBindingFlag.PersistentArguments[0].String = "[60]";
-        getBindingFlag.PersistentArguments[1].ToRetVal(typeBindingFlagArr, typeof(Type));
-        evt.PersistentCallsList.Add(getBindingFlag);
-
-        int typeSysObj = evt.PersistentCallsList.FindOrAddGetTyper<object>();
-
-        int typeType = evt.PersistentCallsList.FindOrAddGetTyper<Type>();
-
-        PersistentCall paramSysObjArr = new PersistentCall(typeof(Array).GetMethod("CreateInstance", new Type[] { typeof(Type), typeof(int) }), null);
-        paramSysObjArr.PersistentArguments[0].ToRetVal(typeSysObj, typeof(Type));
-        paramSysObjArr.PersistentArguments[1].Int = 2;
-        evt.PersistentCallsList.Add(paramSysObjArr);
-
-        PersistentCall param1load = new PersistentCall(typeof(Array).GetMethod("Copy", new Type[]
-        { typeof(Array), typeof(int), typeof(Array), typeof(int), typeof(int)}), null);
-        //Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length
-        param1load.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(name2arr), typeof(Array));
-        param1load.PersistentArguments[1].Int = 0;
-        param1load.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(paramSysObjArr), typeof(Array));
-        param1load.PersistentArguments[3].Int = 0;
-        param1load.PersistentArguments[4].Int = 1;
-        evt.PersistentCallsList.Add(param1load);
-
-        PersistentCall param2load = new PersistentCall(typeof(Array).GetMethod("Copy", new Type[]
-        { typeof(Array), typeof(int), typeof(Array), typeof(int), typeof(int)}), null);
-        //Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length
-        param2load.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(getBindingFlag), typeof(Array));
-        param2load.PersistentArguments[1].Int = 0;
-        param2load.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(paramSysObjArr), typeof(Array));
-        param2load.PersistentArguments[3].Int = 1;
-        param2load.PersistentArguments[4].Int = 1;
-        evt.PersistentCallsList.Add(param2load);
-
-        int typeTypeArr = evt.PersistentCallsList.FindOrAddGetTyper<Type[]>();
-
-        PersistentCall getParamTypes = new PersistentCall(typeof(JsonConvert).GetMethod("DeserializeObject", new Type[] { typeof(string), typeof(Type) }), null);
-        getParamTypes.PersistentArguments[0].String = "[\"System.String, mscorlib\", \"System.Reflection.BindingFlags, mscorlib\"]";
-        getParamTypes.PersistentArguments[1].ToRetVal(typeTypeArr, typeof(Type));
-        evt.PersistentCallsList.Add(getParamTypes);
-
-        int typeFieldInfo = evt.PersistentCallsList.FindOrAddGetTyper<FieldInfo>();
-
-        PersistentCall getGetFieldMethod = new PersistentCall(typeof(System.ComponentModel.MemberDescriptor).GetMethod("FindMethod", UltEventUtils.AnyAccessBindings, null,
-            new Type[] { typeof(Type), typeof(string), typeof(Type[]), typeof(Type), typeof(bool) }, null), null);
-        getGetFieldMethod.PersistentArguments[0].ToRetVal(typeType, typeof(Type));
-        getGetFieldMethod.PersistentArguments[1].String = "GetField";
-        getGetFieldMethod.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(getParamTypes), typeof(Type[]));
-        getGetFieldMethod.PersistentArguments[3].ToRetVal(typeFieldInfo, typeof(Type));
-        getGetFieldMethod.PersistentArguments[4].Bool = false;
-        evt.PersistentCallsList.Add(getGetFieldMethod);
-
-        int typeTargType = evt.PersistentCallsList.FindOrAddGetTyper(field.Field.DeclaringType);
-
-        PersistentCall getFieldInfo = new PersistentCall(Type.GetType("System.SecurityUtils, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true, true).GetMethod("MethodInfoInvoke", UltEventUtils.AnyAccessBindings, null,
-            new Type[] { typeof(MethodInfo), typeof(object), typeof(object[]) }, null), null);
-        getFieldInfo.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(getGetFieldMethod), typeof(MethodInfo));
-        getFieldInfo.PersistentArguments[1].ToRetVal(typeTargType, typeof(object));
-        getFieldInfo.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(paramSysObjArr), typeof(object[]));
-        evt.PersistentCallsList.Add(getFieldInfo);
-
-        // GRAHHH Getter/Setter needs shitass rewrite :/
-        //oki
-        //System.ComponentModel.MemberDescriptor.FindMethod(typeof(FieldInfo), "FieldInfo.SetValue", ["obj", "obj"], null, false):
-        //Array.CreateInstance<object>(2)
-        //Array[0] = targ obj
-        //Array[1] = targ val
-        //System.SecurityUtils.MethodInfoInvoke(set, fieldinfo, arr)
-        //System.ComponentModel.MemberDescriptor.FindMethod(typeof(FieldInfo), "FieldInfo.GetValue", ["obj"], typof(object), false):
-        //Array.CreateInstance<object>(1)
-        //Array[0] = targ obj
-        //return System.SecurityUtils.MethodInfoInvoke(get, fieldinfo, arr)
-
-        bool isGetter = field.Field.IsStatic ? (node.DataInputs.Length == 0) : (node.DataInputs.Length == 1);
-
-        if (isGetter) // getter 
+        if (!field.Field.IsStatic && node.DataInputs[0].Source != null) // reflection based fieldinfo
         {
-            PersistentCall objObjArr1 = new PersistentCall(typeof(JsonConvert).GetMethod("DeserializeObject", new Type[] { typeof(string), typeof(Type) }), null);
-            objObjArr1.PersistentArguments[0].String = "[\"System.Object, mscorlib\"]";
-            objObjArr1.PersistentArguments[1].ToRetVal(typeTypeArr, typeof(Type));
-            evt.PersistentCallsList.Add(objObjArr1);
+            var fieldInfoStor = dataRoot.StoreComp<SystemObjectHolder>(field.Field.DeclaringType.Name + "." + field.Field.Name + " field cache");
+            var fetcher = fieldInfoStor.transform.StoreComp<LifeCycleEvents>("getter");
+            fetcher.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
+            fetcher.gameObject.SetActive(true);
+            fetcher.EnableEvent.EnsurePCallList();
+            var fetchEvt = fetcher.EnableEvent.PersistentCallsList;
 
-            PersistentCall getGetValueMethod = new PersistentCall(typeof(System.ComponentModel.MemberDescriptor).GetMethod("FindMethod", UltEventUtils.AnyAccessBindings, null,
-            new Type[] { typeof(Type), typeof(string), typeof(Type[]), typeof(Type), typeof(bool) }, null), null);
-            getGetValueMethod.PersistentArguments[0].ToRetVal(typeFieldInfo, typeof(Type));
-            getGetValueMethod.PersistentArguments[1].String = "GetValue";
-            getGetValueMethod.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(objObjArr1), typeof(Type[]));
-            getGetValueMethod.PersistentArguments[3].ToRetVal(typeSysObj, typeof(Type));
-            getGetValueMethod.PersistentArguments[4].Bool = false;
-            evt.PersistentCallsList.Add(getGetValueMethod);
+            // enable cache
+            int enabler = evt.PersistentCallsList.AddPCall(typeof(GameObject), "SetActive", fieldInfoStor.gameObject, typeof(bool));
+            evt.PersistentCallsList[enabler].PersistentArguments[0].Bool = true;
 
-            PersistentCall smallTargArr = new PersistentCall(typeof(Array).GetMethod("CreateInstance", new Type[] { typeof(Type), typeof(int) }), null);
-            smallTargArr.PersistentArguments[0].ToRetVal(typeSysObj, typeof(Type));
-            smallTargArr.PersistentArguments[1].Int = 1;
-            evt.PersistentCallsList.Add(smallTargArr);
+            int decTyp = fetchEvt.FindOrAddGetTyper(field.Field.DeclaringType);
+            int getFiel = fetchEvt.AddPCall(typeof(Reflectors), nameof(Reflectors.GetField), typeof(Type), typeof(string));
+            fetchEvt[getFiel].PersistentArguments[0].ToRetVal(decTyp, typeof(Type));
+            fetchEvt[getFiel].PersistentArguments[1].FSetType(PersistentArgumentType.String).FSetString(field.Field.Name);
 
-            var editorSetCall = new PersistentCall(typeof(UltNoodleRuntimeExtensions).GetMethod("ArrayItemSetter1", UltEventUtils.AnyAccessBindings), null);
-            editorSetCall.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(smallTargArr), typeof(Array));
-            editorSetCall.PersistentArguments[1].Int = 0;
-            if (!field.Field.IsStatic)
+            var methSetPcal = new PersistentCall();
+            methSetPcal.FSetMethodName("set_HeldValue");
+            methSetPcal.FSetTarget(fieldInfoStor);
+            methSetPcal.FSetArguments(new PersistentArgument[] { new() });
+            methSetPcal.PersistentArguments[0].ToRetVal(getFiel, typeof(object));
+            fetchEvt.Add(methSetPcal);
+
+            int nuke = fetchEvt.AddPCall(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
+            fetchEvt[nuke].PersistentArguments[0].ToObjVal(fetcher.gameObject, typeof(UnityEngine.Object));
+
+            var fielGetPcal = new PersistentCall();
+            fielGetPcal.FSetMethodName("get_HeldValue");
+            fielGetPcal.FSetTarget(fieldInfoStor);
+            evt.PersistentCallsList.Add(fielGetPcal);
+            int filGet = evt.PersistentCallsList.Count - 1;
+
+            if (setter)
             {
-                if (node.DataInputs[0].Source != null)
-                    new PendingConnection(node.DataInputs[0].Source, evt, editorSetCall, 2).Connect(dataRoot);
-                else editorSetCall.PersistentArguments[2].FSetType(node.DataInputs[0].GetPCallType()).Value = node.DataInputs[0].GetDefault();
+                int setCall = evt.PersistentCallsList.AddPCall(typeof(Reflectors), nameof(Reflectors.SetFieldValue), typeof(FieldInfo), typeof(object), typeof(object));
+                evt.PersistentCallsList[setCall].PersistentArguments[0].ToRetVal(filGet, typeof(FieldInfo));
+                node.DataInputs[0].QuickCompile(evt, evt.PersistentCallsList[setCall], 1, dataRoot);
+                node.DataInputs[1].QuickCompile(evt, evt.PersistentCallsList[setCall], 2, dataRoot);
+            } else
+            {
+                int getCall = evt.PersistentCallsList.AddPCall(typeof(Reflectors), nameof(Reflectors.GetFieldValue), typeof(FieldInfo), typeof(object));
+                evt.PersistentCallsList[getCall].PersistentArguments[0].ToRetVal(filGet, typeof(FieldInfo));
+                node.DataInputs[0].QuickCompile(evt, evt.PersistentCallsList[getCall], 1, dataRoot);
+                node.DataOutputs[0].CompEvt = evt;
+                node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCall];
             }
-            else editorSetCall.PersistentArguments[2].FSetType(PersistentArgumentType.Object);
-            evt.PersistentCallsList.Add(editorSetCall);
 
-            /*var ingameSetCall = new PersistentCall();
-            ingameSetCall.CopyFrom(editorSetCall);
-            ingameSetCall.FSetMethodName("System.Linq.Expressions.Interpreter.CallInstruction, System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e.ArrayItemSetter1");
-            ingameSetCall.FSetMethod(null);
-            evt.PersistentCallsList.Add(ingameSetCall);*/
-
-            PersistentCall getValue = new PersistentCall(Type.GetType("System.SecurityUtils, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true, true).GetMethod("MethodInfoInvoke", UltEventUtils.AnyAccessBindings, null,
-            new Type[] { typeof(MethodInfo), typeof(object), typeof(object[]) }, null), null);
-            getValue.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(getGetValueMethod), typeof(MethodInfo));
-
-            getValue.PersistentArguments[1].ToRetVal(evt.PersistentCallsList.IndexOf(getFieldInfo), typeof(object));
-
-            getValue.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(smallTargArr), typeof(object[]));
-            evt.PersistentCallsList.Add(getValue);
-
-            node.DataOutputs[0].CompEvt = evt;
-            node.DataOutputs[0].CompCall = getValue;
-
-            if (node.FlowOutputs[0].Target != null)
-                node.FlowOutputs[0].Target.Node.Book.CompileNode(evt, node.FlowOutputs[0].Target.Node, dataRoot);
+            node.CompileNext(evt, dataRoot);
+            return;
         }
-        else // setter
+        
+        if (setter)
         {
-            PersistentCall objObjArr2 = new PersistentCall(typeof(JsonConvert).GetMethod("DeserializeObject", new Type[] { typeof(string), typeof(Type) }), null);
-            objObjArr2.PersistentArguments[0].String = "[\"System.Object, mscorlib\", \"System.Object, mscorlib\"]";
-            objObjArr2.PersistentArguments[1].ToRetVal(typeTypeArr, typeof(Type));
-            evt.PersistentCallsList.Add(objObjArr2);
+            var setCall = new PersistentCall();
+            setCall.FSetMethodName((field.Field.IsStatic ? field.Field.DeclaringType.AssemblyQualifiedName + "." : string.Empty ) + field.Field.Name + "=");
+            setCall.FSetArguments(new PersistentArgument[] { new PersistentArgument() });
+            if (!field.Field.IsStatic) 
+                setCall.FSetTarget(node.DataInputs[0].DefaultObject);
+            node.DataInputs[field.Field.IsStatic ? 0 : 1].QuickCompile(field.Field.FieldType, evt, setCall, 0, dataRoot);
+            evt.PersistentCallsList.Add(setCall);
 
-            PersistentCall getSetValueMethod = new PersistentCall(typeof(System.ComponentModel.MemberDescriptor).GetMethod("FindMethod", UltEventUtils.AnyAccessBindings, null,
-            new Type[] { typeof(Type), typeof(string), typeof(Type[]), typeof(Type), typeof(bool) }, null), null);
-            getSetValueMethod.PersistentArguments[0].ToRetVal(typeFieldInfo, typeof(Type));
-            getSetValueMethod.PersistentArguments[1].String = "SetValue";
-            getSetValueMethod.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(objObjArr2), typeof(Type[]));
-            getSetValueMethod.PersistentArguments[3].ToRetVal(evt.PersistentCallsList.FindOrAddGetTyper(typeof(void)), typeof(Type));
-            getSetValueMethod.PersistentArguments[4].Bool = false;
-            evt.PersistentCallsList.Add(getSetValueMethod); 
-
-            PersistentCall twoTargArr = new PersistentCall(typeof(Array).GetMethod("CreateInstance", new Type[] { typeof(Type), typeof(int) }), null);
-            twoTargArr.PersistentArguments[0].ToRetVal(typeSysObj, typeof(Type));
-            twoTargArr.PersistentArguments[1].Int = 2;
-            evt.PersistentCallsList.Add(twoTargArr);
-
-            var editorSetCall = new PersistentCall(typeof(UltNoodleRuntimeExtensions).GetMethod("ArrayItemSetter1", UltEventUtils.AnyAccessBindings), null);
-            editorSetCall.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(twoTargArr), typeof(Array));
-            editorSetCall.PersistentArguments[1].Int = 0;
+            node.CompileNext(evt, dataRoot);
+            return;
+        }
+        else 
+        {
+            var getCall = new PersistentCall();
+            getCall.FSetMethodName((field.Field.IsStatic ? field.Field.DeclaringType.AssemblyQualifiedName + "." : string.Empty) + field.Field.Name + "=");
             if (!field.Field.IsStatic)
-            {
-                if (node.DataInputs[0].Source != null)
-                    new PendingConnection(node.DataInputs[0].Source, evt, editorSetCall, 2).Connect(dataRoot);
-                else editorSetCall.PersistentArguments[2].FSetType(node.DataInputs[0].GetPCallType()).Value = node.DataInputs[0].GetDefault();
-            }
-            else editorSetCall.PersistentArguments[2].FSetType(PersistentArgumentType.Object);
-            evt.PersistentCallsList.Add(editorSetCall);
+                getCall.FSetTarget(node.DataInputs[0].DefaultObject);
+            node.DataOutputs[0].CompEvt = evt;
+            node.DataOutputs[0].CompCall = getCall;
+            evt.PersistentCallsList.Add(getCall);
 
-            /*var ingameSetCall = new PersistentCall();
-            ingameSetCall.CopyFrom(editorSetCall);
-            ingameSetCall.FSetMethodName("System.Linq.Expressions.Interpreter.CallInstruction, System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e.ArrayItemSetter1");
-            ingameSetCall.FSetMethod(null);
-            evt.PersistentCallsList.Add(ingameSetCall);*/
-
-            var editorSetCall2 = new PersistentCall(typeof(UltNoodleRuntimeExtensions).GetMethod("ArrayItemSetter1", UltEventUtils.AnyAccessBindings), null);
-            editorSetCall2.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(twoTargArr), typeof(Array));
-            editorSetCall2.PersistentArguments[1].Int = 1;
-            int srcIdx = field.Field.IsStatic ? 0 : 1;
-            if (node.DataInputs[srcIdx].Source != null)
-                new PendingConnection(node.DataInputs[srcIdx].Source, evt, editorSetCall2, 2).Connect(dataRoot);
-            else editorSetCall2.PersistentArguments[2].FSetType(node.DataInputs[srcIdx].GetPCallType()).Value = node.DataInputs[srcIdx].GetDefault();
-            evt.PersistentCallsList.Add(editorSetCall2);
-
-            /*var ingameSetCall2 = new PersistentCall();
-            ingameSetCall2.CopyFrom(editorSetCall2);
-            ingameSetCall2.FSetMethodName("System.Linq.Expressions.Interpreter.CallInstruction, System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e.ArrayItemSetter1");
-            ingameSetCall2.FSetMethod(null);
-            evt.PersistentCallsList.Add(ingameSetCall2);*/
-
-            PersistentCall setValue = new PersistentCall(Type.GetType("System.SecurityUtils, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true, true).GetMethod("MethodInfoInvoke", UltEventUtils.AnyAccessBindings, null,
-            new Type[] { typeof(MethodInfo), typeof(object), typeof(object[]) }, null), null);
-            setValue.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(getSetValueMethod), typeof(MethodInfo));
-
-            setValue.PersistentArguments[1].ToRetVal(evt.PersistentCallsList.IndexOf(getFieldInfo), typeof(object));
-
-            setValue.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(twoTargArr), typeof(object[]));
-            evt.PersistentCallsList.Add(setValue);
-
-            if (node.FlowOutputs[0].Target != null)
-                node.FlowOutputs[0].Target.Node.Book.CompileNode(evt, node.FlowOutputs[0].Target.Node, dataRoot);
+            node.CompileNext(evt, dataRoot);
+            return;
         }
     }
 

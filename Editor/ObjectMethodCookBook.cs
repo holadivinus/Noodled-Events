@@ -1,6 +1,7 @@
 #if UNITY_EDITOR
 using Newtonsoft.Json;
 using NoodledEvents;
+using SLZ.Marrow.Warehouse;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,12 +18,14 @@ using static NoodledEvents.CookBook.NodeDef;
 
 public class ObjectMethodCookBook : CookBook
 {
+    public static ObjectMethodCookBook Instance => _i ??= UltNoodleEditor.AllBooks.FirstOrDefault(b => b.GetType() == typeof(ObjectMethodCookBook)) as ObjectMethodCookBook;
+    private static ObjectMethodCookBook _i;
+
     private Dictionary<MethodInfo, NodeDef> MyDefs = new();
     public override void CollectDefs(Action<IEnumerable<NodeDef>, float> progressCallback, Action completedCallback)
     {
         MyDefs.Clear();
 
-        var inlineUltswaps = EditorPrefs.GetBool("InlineUltswaps");
         // This is bc unity calls do not work off-thread. When the wiki is rewritten it should be noted that node labels are only accurate to the settings that were set when generated.
         int i = 0;
 
@@ -88,43 +91,9 @@ public class ObjectMethodCookBook : CookBook
                     descriptiveText = $"{meth.ReturnType.GetFriendlyName()} {descriptiveText}";
                     descriptiveText += $", {t.Assembly.FullName.Split(',')[0]}";
 
-                    string execPinMsg = NeedsReflection(meth, inlineUltswaps) ? "Reflection Exec" : "Exec";
                     var newDef = new NodeDef(this, t.GetFriendlyName() + "." + meth.Name,
-                        inputs: () =>
-                        {
-                            if (meth.ContainsGenericParameters) // shoot
-                            {
-                                Type[] targs = meth.DeclaringType.GetGenericArguments();
-                                Type[] margs = meth.GetGenericArguments();
-                                Pin[] genPins = new Pin[targs.Length + margs.Length];
-                                for (int i = 0; i < targs.Length; i++)
-                                    genPins[i] = new Pin(targs[i].Name, typeof(Type), true);
-                                for (int i = targs.Length; i < (targs.Length + margs.Length); i++)
-                                    genPins[i] = new Pin(margs[i - targs.Length].Name, typeof(Type), true);
-                                return genPins;
-                            }
-
-                            var @params = meth.GetParameters();
-                            if (@params == null || @params.Length == 0) return new Pin[] { new NodeDef.Pin(execPinMsg), new Pin(meth.DeclaringType.Name, meth.DeclaringType) };
-                            return @params.Select(p => new Pin(p.GetParamName(brackets: true), p.ParameterType)).Prepend(new Pin(meth.DeclaringType.Name, meth.DeclaringType)).Prepend(new NodeDef.Pin(execPinMsg)).ToArray();
-                        },
-                        outputs: () =>
-                        {
-                            if (meth.ContainsGenericParameters)
-                                return new Pin[0];
-
-                            var pins = new List<Pin>() { new NodeDef.Pin("Done") };
-
-                            if (meth.GetRetType() != typeof(void))
-                                pins.Add(new NodeDef.Pin(meth.ReturnType.GetFriendlyName(), meth.ReturnType));
-
-                            var refparams = meth.GetParameters().Where(p => p.ParameterType.IsByRef);
-                            foreach (var refparam in refparams)
-                                pins.Add(new Pin(refparam.GetParamName(), refparam.ParameterType));
-
-
-                            return pins.ToArray();
-                        },
+                        inputs: () => Method2InputPins(meth),
+                        outputs: () => Method2OutputPins(meth),
                         bookTag: JsonUtility.ToJson(new SerializedMethod() { Method = meth }),
                         searchTextOverride: searchText,
                         tooltipOverride: descriptiveText);
@@ -160,12 +129,62 @@ public class ObjectMethodCookBook : CookBook
 
         p.ContinueWith(t => completedCallback.Invoke());
     }
+    public static Pin[] Method2InputPins(MethodInfo meth)
+    {
+        if (meth.ContainsGenericParameters) // shoot
+        {
+            Type[] targs = meth.DeclaringType.GetGenericArguments();
+            Type[] margs = meth.GetGenericArguments();
+            Pin[] genPins = new Pin[targs.Length + margs.Length];
+            for (int i = 0; i < targs.Length; i++)
+                genPins[i] = new Pin(targs[i].Name, typeof(Type), true);
+            for (int i = targs.Length; i < (targs.Length + margs.Length); i++)
+                genPins[i] = new Pin(margs[i - targs.Length].Name, typeof(Type), true);
+            return genPins;
+        }
+
+        string execPinMsg = NeedsReflection(meth) ? "Reflection Exec" : "Exec";
+        var @params = meth.GetParameters();
+        if (@params == null || @params.Length == 0) 
+            return meth.IsStatic ? new Pin[] { new Pin(execPinMsg) } : new Pin[] { new NodeDef.Pin(execPinMsg), new Pin(meth.DeclaringType.GetFriendlyName(), meth.DeclaringType) };
+
+        int pinCount = (meth.IsStatic ? 0 : 1) + meth.GetParameters().Length + 1;
+        Pin[] o = new Pin[pinCount];
+        int c = 0;
+        o[c++] = new Pin(execPinMsg);
+        if (!meth.IsStatic) o[c++] = new Pin(meth.DeclaringType.GetFriendlyName(), meth.DeclaringType);
+        foreach (var p in meth.GetParameters())
+            o[c++] = new Pin(p.Name, p.ParameterType.IsByRef ? p.ParameterType.GetElementType() : p.ParameterType);
+        return o;
+    }
+    public static Pin[] Method2OutputPins(MethodInfo meth)
+    {
+        if (meth.ContainsGenericParameters)
+            return Array.Empty<Pin>();
+
+        Type retType = meth.GetRetType();
+        ParameterInfo[] paramz = meth.GetParameters();
+        int pinCount = 1 + (retType != typeof(void) ? 1 : 0);
+        foreach (var p in paramz)
+            if (p.ParameterType.IsByRef) pinCount++;
+        var pins = new Pin[pinCount];
+        int c = 0;
+        pins[c++] = new Pin("Done");
+        if (retType != typeof(void))
+            pins[c++] = new Pin(retType.GetFriendlyName(), retType);
+        foreach (var p in paramz)
+            if (p.ParameterType.IsByRef) pins[c++] = new Pin(p.Name, p.ParameterType.GetElementType());
+
+        return pins;
+    }
+
+    private static bool NeedsReflection(MethodBase meth)
+        => meth.DeclaringType.IsConstructedGenericType
+          || meth.IsConstructedGenericMethod
+          || meth.GetParameters().Any(p => p.IsOut || p.ParameterType.IsByRef);
+        //!(inlineUltswaps && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && !meth.IsStatic);
     
-    private bool NeedsReflection(MethodBase meth, bool inlineUltswaps) =>
-        (!(typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && inlineUltswaps) // Not Targettable by Pcalls?
-        || meth.DeclaringType.ContainsGenericParameters  // ex: List<T> vs List<bool>
-        || meth.GetGenericArguments().Length != 0
-        || meth.GetParameters().Any(p => p.IsOut || p.ParameterType.IsByRef));
+          
     public override void CompileNode(UltEventBase evt, SerializedNode node, Transform dataRoot)
     {
         base.CompileNode(evt, node, dataRoot);
@@ -450,205 +469,80 @@ public class ObjectMethodCookBook : CookBook
             }
         }
 
+        bool shouldUltSkip = !(EditorPrefs.GetBool("InlineUltswaps") && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && !meth.Method.IsStatic);
+
         #region Reflection Based Method
-        if ((NeedsReflection(meth.Method, EditorPrefs.GetBool("InlineUltswaps")) && (!node.DataInputs[0].HasConstUObjInput())) || meth.Method.IsStatic) // bonus retvals! // isStatic here bc im repurposing this func to handle statics with reference params
+        if (!shouldUltSkip && NeedsReflection(meth.Method)) // bonus retvals! // isStatic here bc im repurposing this func to handle statics with reference params
         {
             if (meth.Method.ContainsGenericParameters)
                 throw new Exception("Cannot compile node with Generic Types, Please specify types for " + meth.Method.Name);
-
-            // We can do caching now!!!! :3
+            
+            // We can do caching now!!!! :3 vvvvvvvvvvvvvvvv get MethodInfo vvvvvvvvvvvvv
             var cache = dataRoot.StoreComp<SystemObjectHolder>($"{meth.Method.DeclaringType.Name}.{meth.Method.Name}(...) cache");
             var filler = cache.transform.StoreComp<LifeCycleEvents>("Getter");
+            filler.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
             filler.gameObject.SetActive(true);
             var getEvt = filler.EnableEvent.EnsurePCallList();
             int methInfo = getEvt.FindOrAddGetMethodInfo((MethodInfo)meth.Method);
 
-            var set = new PersistentCall(typeof(ValueHolder<object>).GetProperty("HeldValue").SetMethod, cache);
-            set.PersistentArguments[0].ToRetVal(methInfo, typeof(object));
-            getEvt.Add(set);
+            var methSetPcal = new PersistentCall();
+            methSetPcal.FSetMethodName("set_HeldValue");
+            methSetPcal.FSetTarget(cache);
+            methSetPcal.FSetArguments(new PersistentArgument[] { new() });
+            methSetPcal.PersistentArguments[0].ToRetVal(methInfo, typeof(object));
+            getEvt.Add(methSetPcal);
 
-            int nuke = getEvt.AddPCall(typeof(UnityEngine.Object), "Destroy", typeof(UnityEngine.Object));
+            getEvt.AddDebugLog("Set Method to Cache:");
+            getEvt.AddDebugLog(methInfo);
+
+            int nuke = getEvt.AddPCall(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
             getEvt[nuke].PersistentArguments[0].ToObjVal(filler.gameObject, typeof(UnityEngine.Object));
 
             var cacheGo = evt.PersistentCallsList.AddPCall(typeof(UnityEngine.GameObject), "SetActive", cache.gameObject, typeof(bool));
             evt.PersistentCallsList[cacheGo].PersistentArguments[0].Bool = true;
 
+            // gotta fill this, hopefully cam says yes
+            // vvvvvvvvvvvvvvvvv fill ParamArray vvvvvvvvvvvvvvv
             var paramsList = cache.gameObject.AddComponent<SystemObjectListHolder>();
-            
 
-            return;
-            // UAHGAHGAUGUAAAAAAS
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Executing a Reflection Exec..."); // DebugLog
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Finding Target Type"); // DebugLog
-            int typeArrType = evt.PersistentCallsList.FindOrAddGetTyper<Type[]>();
-            int targType = evt.PersistentCallsList.FindOrAddGetTyper(meth.Method.DeclaringType);
-            int retValType = evt.PersistentCallsList.FindOrAddGetTyper(meth.Method.GetReturnType());
-            evt.PersistentCallsList.AddDebugLog(targType); // DebugLog
-
-            // get Type[] of params
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Setting Up Param Types via deserialization...");  // DebugLog
-            var paramTypeArr = new PersistentCall(typeof(JsonConvert).GetMethod(nameof(JsonConvert.DeserializeObject), new[] { typeof(string), typeof(Type) }), null);
-            paramTypeArr.PersistentArguments[0].String = "[";
-            ParameterInfo[] methodParams = meth.Method.GetParameters();
-            foreach (var p in methodParams)
-                paramTypeArr.PersistentArguments[0].String += "\"" + p.ParameterType.AssemblyQualifiedName + "\", ";
-            if (paramTypeArr.PersistentArguments[0].String.EndsWith(", "))
-                paramTypeArr.PersistentArguments[0].String = paramTypeArr.PersistentArguments[0].String.Substring(0, paramTypeArr.PersistentArguments[0].String.Length - 2);
-            paramTypeArr.PersistentArguments[0].String += "]";
-            paramTypeArr.PersistentArguments[1].ToRetVal(typeArrType, typeof(Type));
-            evt.PersistentCallsList.Add(paramTypeArr);
-            evt.PersistentCallsList.AddDebugLog(evt.PersistentCallsList.IndexOf(paramTypeArr), true); // DebugLog print params
-
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: finding my MethodInfo via MemberDescriptor.FindMethod()."); // DebugLog
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Type=\"{meth.Method.DeclaringType.Name}\" MethodName=\"{meth.Method.Name}\","); // DebugLog
-            var getTargMethod = new PersistentCall(typeof(System.ComponentModel.MemberDescriptor).GetMethod("FindMethod", UltEventUtils.AnyAccessBindings, null,
-                new Type[] { typeof(Type), typeof(string), typeof(Type[]), typeof(Type), typeof(bool) }, null), null);
-            getTargMethod.PersistentArguments[0].ToRetVal(targType, typeof(Type));
-            getTargMethod.PersistentArguments[1].String = meth.Method.Name;
-            getTargMethod.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(paramTypeArr), typeof(Type[]));
-            getTargMethod.PersistentArguments[3].ToRetVal(retValType, typeof(Type));
-            getTargMethod.PersistentArguments[4].Bool = false;
-            evt.PersistentCallsList.Add(getTargMethod);
-
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Found Method"); // DebugLog
-            evt.PersistentCallsList.AddDebugLog(evt.PersistentCallsList.IndexOf(getTargMethod)); // DebugLog
-
-            // aight, we got the MethodInfo
-            // just gotta compose the Param Array
-
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Making array of params for method!");
-            int objType = evt.PersistentCallsList.FindOrAddGetTyper<object>();
-            var paramArr = new PersistentCall(typeof(Array).GetMethod("CreateInstance", new[] { typeof(Type), typeof(int) }), null);
-            paramArr.PersistentArguments[0].ToRetVal(objType, typeof(Type));
-            paramArr.PersistentArguments[1].Int = methodParams.Length;
-            evt.PersistentCallsList.Add(paramArr);
-
-            for (int i = 0; i < methodParams.Length; i++)
+            evt.PersistentCallsList.AddPCall(typeof(SystemObjectListHolder), "Clear", paramsList);
+            var paramz = node.DataInputs.Skip(meth.Method.IsStatic ? 0 : 1);
+            foreach (var p in paramz)
             {
-                int v = 1;
-                if (meth.Method.IsStatic)
-                    v = 0;
-                ParameterInfo p = methodParams[i];
-
-                var editorSetCall = new PersistentCall(typeof(UltNoodleRuntimeExtensions).GetMethod("ArrayItemSetter1", UltEventUtils.AnyAccessBindings), null);
-                editorSetCall.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(paramArr), typeof(Array));
-                editorSetCall.PersistentArguments[1].Int = i;
-
-                if (node.DataInputs[i + v].Source != null)
-                    new PendingConnection(node.DataInputs[i + v].Source, evt, editorSetCall, 2).Connect(dataRoot);
-                else
-                {
-                    editorSetCall.PersistentArguments[2].FSetType(node.DataInputs[i + v].GetPCallType()).SafeSetValue(node.DataInputs[i + v].GetDefault());
-                    if (p.ParameterType == typeof(Type))
-                    {
-                        node.DataInputs[i + v].CompEvt = evt;
-                        node.DataInputs[i + v].CompCall = editorSetCall;
-                        node.DataInputs[i + v].CompArg = editorSetCall.PersistentArguments[2];
-                    }
-                }
-
-                evt.PersistentCallsList.Add(editorSetCall);
-
-                /*var ingameSetCall = new PersistentCall();
-                ingameSetCall.CopyFrom(editorSetCall);
-                ingameSetCall.FSetMethodName("System.Linq.Expressions.Interpreter.CallInstruction, System.Core, Version=4.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e.ArrayItemSetter1");
-                ingameSetCall.FSetMethod(null);
-                evt.PersistentCallsList.Add(ingameSetCall);*/
+                var addP = new PersistentCall(typeof(SystemObjectListHolder).GetMethod("Add", new Type[] { typeof(object) }), paramsList);
+                p.QuickCompile(evt, addP, 0, dataRoot);
+                evt.PersistentCallsList.Add(addP);
             }
-            // paramArr is now full of data;
-            // invoke the method upon the target.
+            var paramArrPcal = new PersistentCall();
+            paramArrPcal.FSetMethodName("ToArray");
+            paramArrPcal.FSetTarget(paramsList);
+            evt.PersistentCallsList.Add(paramArrPcal);
+            int paramArr = evt.PersistentCallsList.Count - 1;
 
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Filled the Array!"); // DebugLog
+            var methGetPcal = new PersistentCall();
+            methGetPcal.FSetMethodName("get_HeldValue");
+            methGetPcal.FSetTarget(cache);
+            evt.PersistentCallsList.Add(methGetPcal);
+            int methGet = evt.PersistentCallsList.Count - 1;
 
+            evt.PersistentCallsList.AddDebugLog("Got Method from Cache:");
+            evt.PersistentCallsList.AddDebugLog(methGet);
 
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Alrighty! Invoking method..."); // DebugLog
-            PersistentCall invokeMethod = new PersistentCall(Type.GetType("System.SecurityUtils, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true, true).GetMethod("MethodInfoInvoke", UltEventUtils.AnyAccessBindings, null,
-                new Type[] { typeof(MethodInfo), typeof(object), typeof(object[]) }, null), null);
-            invokeMethod.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(getTargMethod), typeof(MethodInfo));
-
+            var finInvok = new PersistentCall(typeof(Reflectors).GetMethod("Invoke", (BindingFlags)60, null, new Type[] { typeof(MethodInfo), typeof(object), typeof(object[]) }, null), null);
+            finInvok.PersistentArguments[0].ToRetVal(methGet, typeof(MethodInfo));
             if (meth.Method.IsStatic)
+                finInvok.PersistentArguments[1].ToNull(typeof(object));
+            else node.DataInputs[0].QuickCompile(evt, finInvok, 1, dataRoot);
+            finInvok.PersistentArguments[2].ToRetVal(paramArr, typeof(object[]));
+            evt.PersistentCallsList.Add(finInvok);
+            
+            if (meth.Method.GetReturnType() != typeof(void))
             {
-                invokeMethod.PersistentArguments[1].FSetType(PersistentArgumentType.Object).SafeSetValue(null);
-            }
-            else
-            if (node.DataInputs[0].Source != null)
-                new PendingConnection(node.DataInputs[0].Source, evt, invokeMethod, 1).Connect(dataRoot);
-            else
-            {
-                invokeMethod.PersistentArguments[1].FSetType(node.DataInputs[0].ConstInput).SafeSetValue(node.DataInputs[0].GetDefault());
-                if (node.DataInputs[0].Type == typeof(Type))
-                {
-                    node.DataInputs[0].CompEvt = evt;
-                    node.DataInputs[0].CompCall = invokeMethod;
-                    node.DataInputs[0].CompArg = invokeMethod.PersistentArguments[1];
-                }
+                node.DataOutputs[0].CompEvt = evt;
+                node.DataOutputs[0].CompCall = finInvok;
             }
 
-            invokeMethod.PersistentArguments[2].ToRetVal(evt.PersistentCallsList.IndexOf(paramArr), typeof(object[]));
-            evt.PersistentCallsList.Add(invokeMethod);
-
-            evt.PersistentCallsList.AddDebugLog($"[{node.Name}]: Invoked! Printing Retval via JsonUtility..."); // DebugLog
-            evt.PersistentCallsList.AddDebugLog(evt.PersistentCallsList.IndexOf(invokeMethod), true); // DebugLog
-
-
-            if (node.DataOutputs.Length > 0)
-            {
-                // gooooood ive got my work cut out
-                // we've got two-ish scenarios
-
-                // 1: void, ref params
-
-                // 2: ret, no ref params
-                // 3: ret, ref params
-                var refParamArrayIdx = new List<int>();
-
-                var y = meth.Method.GetParameters();
-                for (int i = 0; i < y.Length; i++)
-                {
-                    if (y[i].ParameterType.IsByRef)
-                        refParamArrayIdx.Add(i);
-                }
-
-                if (refParamArrayIdx.Count > 0) // void + ref or ret + ref
-                {
-                    var arrayGetValueMeth = typeof(Array).GetMethod("GetValue",UltEventUtils.AnyAccessBindings,null,new Type[] { typeof(int) }, null);
-                    var v = 0; // to not clone the array getvalue logic i use this to offset the data output node
-                    if (meth.Method.GetReturnType() != typeof(void)) // ret + ref
-                    {
-                        node.DataOutputs[0].CompCall = invokeMethod;
-                        node.DataOutputs[0].CompEvt = evt;
-                        v = 1;
-                    }
-                    for (int i = 0; i < refParamArrayIdx.Count; i++)
-                    {
-                        var output = node.DataOutputs[i + v];
-                        if (output.Targets.Count > 0) 
-                        {
-                            var GetValueCallIdx = evt.PersistentCallsList.AddRunMethod
-                            (
-                                arrayGetValueMeth,
-                                evt.PersistentCallsList.IndexOf(paramArr),
-                                refParamArrayIdx[i]
-                            );
-                            evt.PersistentCallsList[GetValueCallIdx - 1].PersistentArguments[2].FSetType(PersistentArgumentType.Int); // hack
-
-
-                            output.CompCall = evt.PersistentCallsList[GetValueCallIdx];
-                            output.CompEvt = evt;
-                        }
-                    }
-
-                }
-                else // ret only
-                {
-                    node.DataOutputs[0].CompCall = invokeMethod;
-                    node.DataOutputs[0].CompEvt = evt; 
-                }
-            }
-
-            var nnextNode = node.FlowOutputs[0].Target?.Node;
-            if (nnextNode != null)
-                nnextNode.Book.CompileNode(evt, nnextNode, dataRoot);
+            node.CompileNext(evt, dataRoot);
             return;
         }
         #endregion
@@ -658,13 +552,17 @@ public class ObjectMethodCookBook : CookBook
         PersistentCall myCall = new PersistentCall();
         myCall.SetMethod(meth.Method, node.DataInputs[0].DefaultObject);
         if (node.DataInputs.Length > 0)
-            myCall.FSetArguments(new PersistentArgument[node.DataInputs.Length - 1]);
+        {
+            myCall.FSetArguments(new PersistentArgument[node.DataInputs.Length - (meth.Method.IsStatic ? 0 : 1)]);
+            for (int i = 0; i < myCall.PersistentArguments.Length; i++)
+                myCall.PersistentArguments[i] = new();
+        }
 
         UltEventHolder varyEvt = null;
         UltEventBase pre = evt;
 
         // if the source varies
-        if (!node.DataInputs[0].HasConstUObjInput()) // Okay, for Ult-Swap-Caching: uhhh
+        if (!node.DataInputs[0].HasConstUObjInput() && !meth.Method.IsStatic) // Okay, for Ult-Swap-Caching: uhhh
         {                                      // if the source node is an ult-swap head, we ref a template object (lets just use the src evt)
             // we need to json
             // make event for jsonning
@@ -686,80 +584,17 @@ public class ObjectMethodCookBook : CookBook
         for (int j = 0; j < node.DataInputs.Length; j++)
         {
             // first data-in is allways the targ obj;
-            if (j == 0) continue;
+            if (!meth.Method.IsStatic && j == 0) continue;
 
             NoodleDataInput @in = node.DataInputs[j];
-            @in.CompEvt = evt;
-            @in.CompCall = myCall;
 
-            if (@in.Source != null) // is connected
-            {
-                new PendingConnection(@in.Source, evt, myCall, j - 1).Connect(dataRoot);
-            }
-            else
-            {
-                @in.CompArg = myCall.PersistentArguments[j - 1] = new PersistentArgument(meth.Parameters[j - 1]);
-
-                // this input uses a default value!
-                PersistentArgumentType t = PersistentArgumentType.None;
-                if (node.DataInputs[j - 1].ConstInput != PersistentArgumentType.None) // takes consts!
-                {
-                    t = node.DataInputs[j - 1].ConstInput;
-                    // force this arg to be the const lol, ui todo
-                    myCall.PersistentArguments[j - 1].FSetType(t);
-                }
-                else t = myCall.PersistentArguments[j - 1].Type;
-
-                switch (t)
-                {
-                    case PersistentArgumentType.Bool:
-                        myCall.PersistentArguments[j - 1].Bool = node.DataInputs[j].DefaultBoolValue;
-                        break;
-                    case PersistentArgumentType.String:
-                        myCall.PersistentArguments[j - 1].String = node.DataInputs[j].DefaultStringValue;
-                        break;
-                    case PersistentArgumentType.Int:
-                        myCall.PersistentArguments[j - 1].Int = node.DataInputs[j].DefaultIntValue;
-                        break;
-                    case PersistentArgumentType.Enum:
-                        myCall.PersistentArguments[j - 1].Enum = node.DataInputs[j].DefaultIntValue;
-                        break;
-                    case PersistentArgumentType.Float:
-                        myCall.PersistentArguments[j - 1].Float = node.DataInputs[j].DefaultFloatValue;
-                        break;
-                    case PersistentArgumentType.Vector2:
-                        myCall.PersistentArguments[j - 1].Vector2 = node.DataInputs[j].DefaultVector2Value;
-                        break;
-                    case PersistentArgumentType.Vector3:
-                        myCall.PersistentArguments[j - 1].Vector3 = node.DataInputs[j].DefaultVector3Value;
-                        break;
-                    case PersistentArgumentType.Vector4:
-                        myCall.PersistentArguments[j - 1].Vector4 = node.DataInputs[j].DefaultVector4Value;
-                        break;
-                    case PersistentArgumentType.Quaternion:
-                        myCall.PersistentArguments[j - 1].Quaternion = node.DataInputs[j].DefaultQuaternionValue;
-                        break;
-                    case PersistentArgumentType.Color:
-                        myCall.PersistentArguments[j - 1].Color = node.DataInputs[j].DefaultColorValue;
-                        break;
-                    case PersistentArgumentType.Color32:
-                        myCall.PersistentArguments[j - 1].Color32 = node.DataInputs[j].DefaultColorValue; // hope this implicitly casts well
-                        break;
-                    case PersistentArgumentType.Rect:
-                        Vector4 v = node.DataInputs[j].DefaultVector4Value;
-                        myCall.PersistentArguments[j - 1].Rect = new Rect(v.x, v.y, v.z, v.w);
-                        break;
-                    case PersistentArgumentType.Object:
-                        myCall.PersistentArguments[j - 1].Object = node.DataInputs[j].DefaultObject;
-                        myCall.PersistentArguments[j - 1].FSetString(node.DataInputs[j].Type.Type.AssemblyQualifiedName);
-                        break;
-                }
-            }
+            @in.QuickCompile(meth.Method, evt, myCall, j - (meth.Method.IsStatic ? 0 : 1), dataRoot);
         }
 
         evt.PersistentCallsList.Add(myCall);
 
-        if (!node.DataInputs[0].HasConstUObjInput() && myCall.Target == null)
+        // embedded ultswapping, hella old
+        if (!node.DataInputs[0].HasConstUObjInput() && myCall.Target == null && !meth.Method.IsStatic)
         {
             // if evt had data output, get data
             Component retValStore = null;
@@ -905,9 +740,8 @@ public class ObjectMethodCookBook : CookBook
             node.DataOutputs[0].CompEvt = evt;
             node.DataOutputs[0].CompCall = myCall;
         }
-        var nextNode = node.FlowOutputs[0].Target?.Node;
-        if (nextNode != null)
-            nextNode.Book.CompileNode(evt, nextNode, dataRoot);
+
+        node.CompileNext(evt, dataRoot);
         #endregion
     }
 
@@ -1040,8 +874,8 @@ public class ObjectMethodCookBook : CookBook
         {
             MethodBase meth = JsonUtility.FromJson<SerializedMethod>(ui.Node.BookTag).Method;
             bool mustBeReflection = !typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType)
-                             || meth.DeclaringType.ContainsGenericParameters  // ex: List<T> vs List<bool>
-                             || meth.ContainsGenericParameters // like GameObject.GetComponent<T>();
+                             || meth.DeclaringType.IsConstructedGenericType  // ex: List<T> vs List<bool>
+                             || meth.IsConstructedGenericMethod // like GameObject.GetComponent<T>();
                              || meth.GetParameters().Any(p => p.IsOut || p.ParameterType.IsByRef); // like Physics.Raycast(..., out HitInfo hits);
             if (!mustBeReflection)
             {

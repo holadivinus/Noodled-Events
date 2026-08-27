@@ -83,53 +83,9 @@ public class StaticMethodCookBook : CookBook
                     descriptiveText += $", {t.Assembly.FullName.Split(',')[0]}";
 
 
-                    bool hasRefParam = false;
-                    var y = meth.GetParameters();
-                    for (int i = 0; i < y.Length; i++)
-                    {
-                        if (y[i].ParameterType.IsByRef)
-                        {
-                            hasRefParam = true;
-                            break;
-                        }
-                    }
-                    string execPinMsg = hasRefParam ? "Reflection Exec" : "Exec";
                     var newDef = new NodeDef(this, t.GetFriendlyName() + "." + meth.Name,
-                        inputs: () =>
-                        {
-                            if (meth.ContainsGenericParameters) // shoot
-                            {
-                                Type[] targs = meth.DeclaringType.GetGenericArguments();
-                                Type[] margs = meth.GetGenericArguments();
-                                Pin[] genPins = new Pin[targs.Length + margs.Length];
-                                for (int i = 0; i < targs.Length; i++)
-                                    genPins[i] = new Pin(targs[i].Name, typeof(Type), true);
-                                for (int i = targs.Length; i < (targs.Length + margs.Length); i++)
-                                    genPins[i] = new Pin(margs[i - targs.Length].Name, typeof(Type), true);
-                                return genPins;
-                            }
-
-                            var @params = meth.GetParameters();
-                            if (@params == null || @params.Length == 0) return new Pin[] { new NodeDef.Pin(execPinMsg) };
-                            return @params.Select(p => new Pin(p.GetParamName(brackets: true), p.ParameterType)).Prepend(new NodeDef.Pin(execPinMsg)).ToArray();
-                        },
-                        outputs: () =>
-                        {
-                            if (meth.ContainsGenericParameters)
-                                return new Pin[0];
-
-                            var pins = new List<Pin>() { new NodeDef.Pin("Done") };
-
-                            if (meth.GetRetType() != typeof(void))
-                                pins.Add( new NodeDef.Pin(meth.ReturnType.GetFriendlyName(), meth.ReturnType) );
-
-                            var refparams = meth.GetParameters().Where(p => p.ParameterType.IsByRef);
-                            foreach(var refparam in refparams)
-                                pins.Add(new Pin(refparam.GetParamName(), refparam.ParameterType));
-                            
-
-                            return pins.ToArray();
-                        },
+                        inputs: () => ObjectMethodCookBook.Method2InputPins(meth),
+                        outputs: () => ObjectMethodCookBook.Method2OutputPins(meth),
                         bookTag: JsonUtility.ToJson(new SerializedMethod() { Method = meth }),
                         searchTextOverride: searchText,
                         tooltipOverride: descriptiveText);
@@ -145,124 +101,11 @@ public class StaticMethodCookBook : CookBook
     
     public override void CompileNode(UltEventBase evt, SerializedNode node, Transform dataRoot)
     {
+        evt.EnsurePCallList();
         base.CompileNode(evt, node, dataRoot);
-        // figure node method
-        SerializedMethod meth = JsonUtility.FromJson<SerializedMethod>(node.BookTag);
 
-        // sanity check (AddComponent() leaves this field empty)
-        if (evt.PersistentCallsList == null) evt.FSetPCalls(new());
-
-        // check for ref params
-        bool hasRefParam = false;
-        var y = meth.Method.GetParameters();
-        for (int i = 0; i < y.Length; i++)
-        {
-            if (y[i].ParameterType.IsByRef)
-            {
-                hasRefParam = true;
-                break;
-            }
-        }
-        if (hasRefParam || meth.Method.DeclaringType.IsConstructedGenericType || meth.Method.IsConstructedGenericMethod) // just pass compilation off to the Object Method Cook Book (I repurposed it :3 techdebt my beloved)
-        {
-            // no singleton pattern </3
-            UltNoodleEditor.AllBooks.FirstOrDefault(b => b.GetType() == typeof(ObjectMethodCookBook))
-                .CompileNode(evt, node, dataRoot);
-            return;
-        }
-
-
-        // foreach input
-
-        PersistentCall myCall = new PersistentCall(); // make my PCall
-        myCall.SetMethod(meth.Method, null);
-        if (node.DataInputs.Length > 0)
-            myCall.FSetArguments(new PersistentArgument[node.DataInputs.Length]);
-
-
-        for (int j = 0; j < node.DataInputs.Length; j++) // foreach node input
-        {
-
-            NoodleDataInput @in = node.DataInputs[j];
-            @in.CompEvt = evt;
-            @in.CompCall = myCall;
-
-            if (@in.Source != null) // is connected
-            {
-                new PendingConnection(@in.Source, evt, myCall, j).Connect(dataRoot);
-            } else
-            {
-                @in.CompArg = myCall.PersistentArguments[j] = new PersistentArgument(meth.Parameters[j]);
-
-                // this input uses a default value!
-                PersistentArgumentType t = PersistentArgumentType.None;
-                if (node.DataInputs[j].ConstInput != PersistentArgumentType.None) // takes consts!
-                {
-                    t = node.DataInputs[j].ConstInput;
-                    // force this arg to be the const lol, ui todo
-                    myCall.PersistentArguments[j].FSetType(t);
-                }
-                else t = myCall.PersistentArguments[j].Type;
-
-                switch (t)
-                {
-                    case PersistentArgumentType.Bool:
-                        myCall.PersistentArguments[j].Bool = node.DataInputs[j].DefaultBoolValue;
-                        break;
-                    case PersistentArgumentType.String:
-                        myCall.PersistentArguments[j].String = node.DataInputs[j].DefaultStringValue;
-                        break;
-                    case PersistentArgumentType.Int:
-                        myCall.PersistentArguments[j].Int = node.DataInputs[j].DefaultIntValue;
-                        break;
-                    case PersistentArgumentType.Enum:
-                        myCall.PersistentArguments[j].Enum = node.DataInputs[j].DefaultIntValue;
-                        break;
-                    case PersistentArgumentType.Float:
-                        myCall.PersistentArguments[j].Float = node.DataInputs[j].DefaultFloatValue;
-                        break;
-                    case PersistentArgumentType.Vector2:
-                        myCall.PersistentArguments[j].Vector2 = node.DataInputs[j].DefaultVector2Value;
-                        break;
-                    case PersistentArgumentType.Vector3:
-                        myCall.PersistentArguments[j].Vector3 = node.DataInputs[j].DefaultVector3Value;
-                        break;
-                    case PersistentArgumentType.Vector4:
-                        myCall.PersistentArguments[j].Vector4 = node.DataInputs[j].DefaultVector4Value;
-                        break;
-                    case PersistentArgumentType.Quaternion:
-                        myCall.PersistentArguments[j].Quaternion = node.DataInputs[j].DefaultQuaternionValue;
-                        break;
-                    case PersistentArgumentType.Color:
-                        myCall.PersistentArguments[j].Color = node.DataInputs[j].DefaultColorValue;
-                        break;
-                    case PersistentArgumentType.Color32:
-                        myCall.PersistentArguments[j].Color32 = node.DataInputs[j].DefaultColorValue; // hope this implicitly casts well
-                        break;
-                    case PersistentArgumentType.Rect:
-                        Vector4 v = node.DataInputs[j].DefaultVector4Value;
-                        myCall.PersistentArguments[j].Rect = new Rect(v.x, v.y, v.z, v.w);
-                        break;
-                    case PersistentArgumentType.Object:
-                        myCall.PersistentArguments[j].Object = node.DataInputs[j].DefaultObject;
-                        myCall.PersistentArguments[j].FSetString(node.DataInputs[j].Type.Type.AssemblyQualifiedName);
-                        break;
-                }
-            }
-        }
-        
-        if (evt.PersistentCallsList == null) evt.FSetPCalls(new List<PersistentCall>());
-        evt.PersistentCallsList.Add(myCall);
-        // calls have been added/linked;
-        // set compcall and compile next node.
-        if (node.DataOutputs.Length > 0)
-        {
-            node.DataOutputs[0].CompEvt = evt;
-            node.DataOutputs[0].CompCall = myCall;
-        }
-        var nextNode = node.FlowOutputs[0].Target?.Node;
-        if (nextNode != null)
-            nextNode.Book.CompileNode(evt, nextNode, dataRoot);
+        // just pass compilation off to the Object Method Cook Book (I repurposed it :3 techdebt my beloved)
+        ObjectMethodCookBook.Instance.CompileNode(evt, node, dataRoot);
     }
 
     public override Dictionary<string, NodeDef> GetAlternatives(SerializedNode node)
