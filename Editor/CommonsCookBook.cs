@@ -102,18 +102,6 @@ public class CommonsCookBook : CookBook
         #endregion
 
         #region VARIABLES
-        // vars.set_bowl_float_var
-        allDefs.Add(new NodeDef(this, "vars.set_bowl_float_var",
-            inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("value", typeof(float)) },
-            outputs: () => new[] { new Pin("done") },
-            bookTag: "set_bowl_float_var"
-            ));
-
-        // vars.set_bowl_float_var
-        allDefs.Add(new NodeDef(this, "vars.get_bowl_float_var", // Is this supposed to be SET? Book tag says Get
-                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true) },
-                outputs: () => new[] { new Pin("done"), new Pin("value", typeof(float)) },
-                bookTag: "get_bowl_float_var"));
 
         foreach (var storager in PendingConnection.CompStoragers)
         {
@@ -182,34 +170,6 @@ public class CommonsCookBook : CookBook
             bookTag: "wait"));
         #endregion
 
-        #region DELEGATES
-        allDefs.Add(new NodeDef(this, "delegates.Create",
-            inputs: () => new[] { new Pin("Create") },
-            outputs: () => new[] { new Pin("On Created"), new Pin("DelegateID", typeof(string)), new Pin("Delegate", typeof(Delegate)), new Pin("On Triggered") },
-            bookTag: "delegate0"));
-        for (int i = 1; i < 5; i++)
-        {
-            List<Pin> outs = new();
-            outs.AddRange(new[] { new Pin("On Created"), new Pin("DelegateID", typeof(string)), new Pin("Delegate", typeof(Delegate)), new Pin("On Triggered") });
-            for (int i2 = 1; i2 <= i; i2++)
-                outs.Add(new Pin($"Parameter {i2}", typeof(object)));
-
-            List<Pin> ins = new() { new Pin("Create") };
-            for (int i2 = 1; i2 <= i; i2++)
-                ins.Add(new Pin($"Param Type {i2}", typeof(Type), true));
-
-            allDefs.Add(new NodeDef(this, $"delegates.Create_with_{i}_parameter",
-                inputs: ins.ToArray,
-                outputs: outs.ToArray,
-                bookTag: $"delegate{i}"));
-
-        }
-        allDefs.Add(new NodeDef(this, "delegates.Fetch",
-            inputs: () => new[] { new Pin("Fetch"), new Pin("DelegateID", typeof(string)) },
-            outputs: () => new[] { new Pin("Fetched"), new Pin("Delegate", typeof(Delegate)) },
-            bookTag: "fetch_delegate"));
-        #endregion
-
         progressCallback.Invoke(allDefs, 1);
         completedCallback.Invoke();
     }
@@ -219,7 +179,7 @@ public class CommonsCookBook : CookBook
     public override void CompileNode(UltEventBase evt, SerializedNode node, Transform dataRoot)
     {
         base.CompileNode(evt, node, dataRoot);
-
+        
         void SetSceneVar(GameObject gobjRoot)
         {
             // Type Agnostic set var code
@@ -454,15 +414,6 @@ public class CommonsCookBook : CookBook
                 }
                 return;
             case "if":
-                // if statementtt! :)
-                // requires two evts, one for true 1 for false
-                // and now one more for post-if stuff. Need to figure out how to not make it throw an out of bounds exception
-
-                if(node.FlowOutputs.Length == 2) // add one to make it three, or else it will throw error. I have no idea what im doing. Maybe a generalized way to ensure the proper amount of outputs on every node that compiles would be cool
-                {
-                    node.AddFlowOut("post-if");
-                    // This seems to work for now though.
-                }
 
                 // oh if it's const just generate in the same event
                 if (node.DataInputs[0].Source == null)
@@ -477,356 +428,159 @@ public class CommonsCookBook : CookBook
                         postIf.Target.Node.Book.CompileNode(evt, postIf.Target.Node, dataRoot);
                     return;
                 }
-
-                // Weird edge case where both true and false point to the same node. #uselessoptimizations
-                if (node.FlowOutputs[0].Target == node.FlowOutputs[1].Target && node.FlowOutputs[0].Target != null)
-                {
-                    var next = node.FlowOutputs[0];
-                        next.Target.Node.Book.CompileNode(evt, next.Target.Node, dataRoot);
-
-                    var postIf = node.FlowOutputs[2];
-                    if(postIf.Target != null)
-                        postIf.Target.Node.Book.CompileNode(evt, postIf.Target.Node, dataRoot);
-                    return;
-                }
-
-                LifeCycleEvents onTrue = null;
+                Transform logicT = null;
                 if (node.FlowOutputs[0].Target != null)
                 {
-                    onTrue = new GameObject("if True", typeof(LifeCycleEvents)).GetComponent<LifeCycleEvents>();
-                    onTrue.transform.parent = dataRoot;
-                    onTrue.gameObject.SetActive(false);
-                    onTrue.EnableEvent.EnsurePCallList();
-                    onTrue.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
-                }
-                LifeCycleEvents onFalse = null;
-                if(node.FlowOutputs[1].Target != null)
-                {
-                    onFalse = new GameObject("if False", typeof(LifeCycleEvents)).GetComponent<LifeCycleEvents>();
-                    onFalse.transform.parent = dataRoot;
-                    onFalse.gameObject.SetActive(false);
-                    onFalse.EnableEvent.EnsurePCallList();
-                    onFalse.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
-                }
+                    // has onTrue logic
+                    logicT = dataRoot.StoreTransform("if " + node.DataInputs[0].Source.Node.Name);
+                    logicT.gameObject.SetActive(true);
+                    var truEvt = logicT.gameObject.AddComponent<UltEventHolder>();
 
+                    int invokeIdx = evt.PersistentCallsList.AddPCall(typeof(UltEventHolder), "InvokeIf", truEvt, typeof(bool));
+                    node.DataInputs[0].QuickCompile(evt, evt.PersistentCallsList[invokeIdx], 0, logicT.transform);
 
-                if (node.DataInputs[0].Source != null) // condition varies
-                {
-                    if (onTrue != null)
-                    {
-                        var rs1 = new PersistentCall(SetActive, onTrue.gameObject);  // reset onTrue
-                        rs1.FSetArguments(new PersistentArgument(typeof(bool)));
-                        evt.PersistentCallsList.Add(rs1);
-                    }
-                    if (onFalse != null)
-                    { 
-                        var rs2 = new PersistentCall(SetActive, onFalse.gameObject); // reset onFalse
-                        rs2.FSetArguments(new PersistentArgument(typeof(bool)));
-                        evt.PersistentCallsList.Add(rs2);
-                    }
-
-                    var conditionSource = node.DataInputs[0].Source;
-
-                    //pcall for setting the "true" state
-                    if (onTrue != null)
-                    {
-                        var truCall = new PersistentCall(SetActive, onTrue.gameObject);
-                        new PendingConnection(conditionSource, evt, truCall, 0).Connect(dataRoot);
-                        evt.PersistentCallsList.Add(truCall);
-                    }
-                    if (onFalse != null)
-                    {
-                        //pcall to invert the state for the falser
-                        var invCall = new PersistentCall();
-                        invCall.FSetMethodName("System.Object, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Equals");
-                        invCall.FSetArguments(new PersistentArgument(typeof(object)), new PersistentArgument(typeof(bool)));
-                        new PendingConnection(conditionSource, evt, invCall, 0).Connect(dataRoot);
-                        evt.PersistentCallsList.Add(invCall);
-
-                        //pcall for setting the "false" state
-                        var falCall = new PersistentCall(SetActive, onFalse.gameObject);
-                        falCall.FSetArguments(new PersistentArgument().ToRetVal(evt.PersistentCallsList.IndexOf(invCall), typeof(bool)));
-                        evt.PersistentCallsList.Add(falCall);
-                    }
-
-                    // reset to false so no accidental triggers happen
-                    if (onTrue != null)
-                    {
-                        var rs11 = new PersistentCall(SetActive, onTrue.gameObject);  // reset onTrue
-                        rs11.FSetArguments(new PersistentArgument(typeof(bool)));
-                        evt.PersistentCallsList.Add(rs11);
-                    }
-                    if (onFalse != null)
-                    {
-                        var rs22 = new PersistentCall(SetActive, onFalse.gameObject); // reset onFalse
-                        rs22.FSetArguments(new PersistentArgument(typeof(bool)));
-                        evt.PersistentCallsList.Add(rs22);
-                    }
-
-                    // compile true, false evts
                     var next = node.FlowOutputs[0];
-                    if (next.Target != null)
-                        next.Target.Node.Book.CompileNode(onTrue.EnableEvent, next.Target.Node, dataRoot);
-                    next = node.FlowOutputs[1];
-                    if (next.Target != null)
-                        next.Target.Node.Book.CompileNode(onFalse.EnableEvent, next.Target.Node, dataRoot);
-                    
-                    // compile post-if event in origial event after true or false have both ran.
-                    var postIf = node.FlowOutputs[2];
-                    if(postIf.Target != null)
-                        postIf.Target.Node.Book.CompileNode(evt, postIf.Target.Node, dataRoot);
+                    next.Target.Node.Book.CompileNode(truEvt.Event, next.Target.Node, logicT.transform);
                 }
+                if (node.FlowOutputs[1].Target != null)
+                {
+                    // has onFalse logic
+                    logicT ??= dataRoot.StoreTransform("if " + node.DataInputs[0].Source.Node.Name);
+                    logicT.gameObject.SetActive(true);
+                    var falseEvt = logicT.gameObject.AddComponent<UltEventHolder>();
+
+                    int flipIdx = evt.PersistentCallsList.AddPCall(typeof(object), "Equals", typeof(bool), typeof(bool));
+                    node.DataInputs[0].QuickCompile(evt, evt.PersistentCallsList[flipIdx], 0, logicT.transform);
+                    evt.PersistentCallsList[flipIdx].PersistentArguments[1].FSetType(PersistentArgumentType.Bool).FSetString(typeof(bool).AssemblyQualifiedName).FSetInt(0);
+                    
+                    int invkeIdx = evt.PersistentCallsList.AddPCall(typeof(UltEventHolder), "InvokeIf", falseEvt, typeof(bool));
+                    evt.PersistentCallsList[invkeIdx].PersistentArguments[0].ToRetVal(flipIdx, typeof(bool));
+
+                    var next = node.FlowOutputs[1];
+                    next.Target.Node.Book.CompileNode(falseEvt.Event, next.Target.Node, logicT.transform);
+                }
+
                 return;
             case "add_floats":
                 {
-                    MethodInfo v3Mult = typeof(Vector3).GetMethod("op_Multiply", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Vector3), typeof(float) }, null);
-
-                    var makeA = new PersistentCall(v3Mult, null);
-                    makeA.PersistentArguments[0].Vector3 = new Vector3(0, 1, 0);
-                    if (node.DataInputs[0].Source != null) new PendingConnection(node.DataInputs[0].Source, evt, makeA, 1).Connect(dataRoot);
-                    else makeA.PersistentArguments[1].Float = node.DataInputs[0].DefaultFloatValue;
-                    var makeAidx = evt.PersistentCallsList.Count;
-                    evt.PersistentCallsList.Add(makeA);
-
-                    var makeB = new PersistentCall(v3Mult, null);
-                    makeB.PersistentArguments[0].Vector3 = new Vector3(0, 1, 0);
-                    if (node.DataInputs[1].Source != null) new PendingConnection(node.DataInputs[1].Source, evt, makeB, 1).Connect(dataRoot);
-                    else makeB.PersistentArguments[1].Float = node.DataInputs[1].DefaultFloatValue;
-                    var makeBidx = evt.PersistentCallsList.Count;
-                    evt.PersistentCallsList.Add(makeB);
-
-                    MethodInfo v3Add = typeof(Vector3).GetMethod("op_Addition", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Vector3), typeof(Vector3) }, null);
-                    var subAB = new PersistentCall(v3Add, null);
-                    subAB.PersistentArguments[0].ToRetVal(makeAidx, typeof(Vector3));
-                    subAB.PersistentArguments[1].ToRetVal(makeBidx, typeof(Vector3));
-                    evt.PersistentCallsList.Add(subAB);
-
-                    // dot extract float
-                    var dotter = new PersistentCall(typeof(Vector3).GetMethod("Dot"), null);
-                    dotter.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.Count - 1, typeof(Vector3));
-                    dotter.PersistentArguments[1].FSetType(PersistentArgumentType.Vector3);
-                    dotter.PersistentArguments[1].Vector3 = Vector3.up;
-                    evt.PersistentCallsList.Add(dotter);
-
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Add", typeof(float), typeof(float));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = dotter;
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
             case "mul_floats":
                 {
-                    MethodInfo v3Mult = typeof(Vector3).GetMethod("op_Multiply", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Vector3), typeof(float) }, null);
-
-                    var makeA = new PersistentCall(v3Mult, null);
-                    makeA.PersistentArguments[0].Vector3 = new Vector3(0, 1, 0);
-                    if (node.DataInputs[0].Source != null) new PendingConnection(node.DataInputs[0].Source, evt, makeA, 1).Connect(dataRoot);
-                    else makeA.PersistentArguments[1].Float = node.DataInputs[0].DefaultFloatValue;
-                    evt.PersistentCallsList.Add(makeA);
-
-                    var mul2 = new PersistentCall(v3Mult, null);
-                    mul2.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.Count - 1, typeof(Vector3)); // vec = makeA
-                    if (node.DataInputs[1].Source != null) new PendingConnection(node.DataInputs[1].Source, evt, mul2, 1).Connect(dataRoot);
-                    else mul2.PersistentArguments[1].Float = node.DataInputs[1].DefaultFloatValue;
-                    evt.PersistentCallsList.Add(mul2);
-
-                    // dot extract float
-                    var dotter = new PersistentCall(typeof(Vector3).GetMethod("Dot"), null);
-                    dotter.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.Count - 1, typeof(Vector3));
-                    dotter.PersistentArguments[1].FSetType(PersistentArgumentType.Vector3);
-                    dotter.PersistentArguments[1].Vector3 = Vector3.up;
-                    evt.PersistentCallsList.Add(dotter);
-
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Multiply", typeof(float), typeof(float));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = dotter;
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
             case "div_floats":
                 {
-                    MethodInfo v3Mult = typeof(Vector3).GetMethod("op_Multiply", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Vector3), typeof(float) }, null);
-
-                    var makeA = new PersistentCall(v3Mult, null);
-                    makeA.PersistentArguments[0].Vector3 = new Vector3(0, 1, 0);
-                    if (node.DataInputs[0].Source != null) new PendingConnection(node.DataInputs[0].Source, evt, makeA, 1).Connect(dataRoot);
-                    else makeA.PersistentArguments[1].Float = node.DataInputs[0].DefaultFloatValue;
-                    evt.PersistentCallsList.Add(makeA);
-
-                    MethodInfo v3Div = typeof(Vector3).GetMethod("op_Division", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Vector3), typeof(float) }, null);
-                    var div2 = new PersistentCall(v3Div, null);
-                    div2.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.Count - 1, typeof(Vector3)); // vec = makeA
-                    if (node.DataInputs[1].Source != null) new PendingConnection(node.DataInputs[1].Source, evt, div2, 1).Connect(dataRoot);
-                    else div2.PersistentArguments[1].Float = node.DataInputs[1].DefaultFloatValue;
-                    evt.PersistentCallsList.Add(div2);
-
-                    // dot extract float
-                    var dotter = new PersistentCall(typeof(Vector3).GetMethod("Dot"), null);
-                    dotter.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.Count - 1, typeof(Vector3));
-                    dotter.PersistentArguments[1].FSetType(PersistentArgumentType.Vector3);
-                    dotter.PersistentArguments[1].Vector3 = Vector3.up;
-                    evt.PersistentCallsList.Add(dotter);
-
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Divide", typeof(float), typeof(float));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = dotter;
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
             case "sub_floats":
                 {
-                    MethodInfo v3Mult = typeof(Vector3).GetMethod("op_Multiply", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Vector3), typeof(float) }, null);
-
-                    var makeA = new PersistentCall(v3Mult, null);
-                    makeA.PersistentArguments[0].Vector3 = new Vector3(0, 1, 0);
-                    if (node.DataInputs[0].Source != null) new PendingConnection(node.DataInputs[0].Source, evt, makeA, 1).Connect(dataRoot);
-                    else makeA.PersistentArguments[1].Float = node.DataInputs[0].DefaultFloatValue;
-                    var makeAidx = evt.PersistentCallsList.Count;
-                    evt.PersistentCallsList.Add(makeA);
-
-                    var makeB = new PersistentCall(v3Mult, null);
-                    makeB.PersistentArguments[0].Vector3 = new Vector3(0, 1, 0);
-                    if (node.DataInputs[1].Source != null) new PendingConnection(node.DataInputs[1].Source, evt, makeB, 1).Connect(dataRoot);
-                    else makeB.PersistentArguments[1].Float = node.DataInputs[1].DefaultFloatValue;
-                    var makeBidx = evt.PersistentCallsList.Count;
-                    evt.PersistentCallsList.Add(makeB);
-
-                    MethodInfo v3Sub = typeof(Vector3).GetMethod("op_Subtraction", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Vector3), typeof(Vector3) }, null);
-                    var subAB = new PersistentCall(v3Sub, null);
-                    subAB.PersistentArguments[0].ToRetVal(makeAidx, typeof(Vector3));
-                    subAB.PersistentArguments[1].ToRetVal(makeBidx, typeof(Vector3));
-                    evt.PersistentCallsList.Add(subAB);
-
-                    // dot extract float
-                    var dotter = new PersistentCall(typeof(Vector3).GetMethod("Dot"), null);
-                    dotter.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.Count - 1, typeof(Vector3));
-                    dotter.PersistentArguments[1].FSetType(PersistentArgumentType.Vector3);
-                    dotter.PersistentArguments[1].Vector3 = Vector3.up;
-                    evt.PersistentCallsList.Add(dotter);
-
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Subtract", typeof(float), typeof(float));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = dotter;
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
             case "greater":
                 {
-                    // given a, b
-                    // a > b?
-
-                    var greater = new PersistentCall();
-                    greater.FSetTarget(null);
-                    greater.FSetMethodName("SLZ.Bonelab.VoidLogic.MathUtilities, Assembly-CSharp, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null.IsApproximatelyEqualToOrGreaterThan");
-                    greater.FSetArguments(new PersistentArgument(typeof(float)), new PersistentArgument(typeof(float)));
-
-                    // Connect a to Clamp.value
-                    if (node.DataInputs[0].Source != null) new PendingConnection(node.DataInputs[0].Source, evt, greater, 0).Connect(dataRoot);
-                    else greater.PersistentArguments[0].Float = node.DataInputs[0].DefaultFloatValue;
-
-                    // Connect b to Clamp.max
-                    if (node.DataInputs[1].Source != null) new PendingConnection(node.DataInputs[1].Source, evt, greater, 1).Connect(dataRoot);
-                    else greater.PersistentArguments[1].Float = node.DataInputs[1].DefaultFloatValue;
-                    evt.PersistentCallsList.Add(greater);
-
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "GreaterThan", typeof(float), typeof(float));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = greater;
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
             case "lesser":
                 {
-                    // given a, b
-                    // a > b?
-
-                    var lesser = new PersistentCall();
-                    lesser.FSetTarget(null);
-                    lesser.FSetMethodName("SLZ.Bonelab.VoidLogic.MathUtilities, Assembly-CSharp, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null.IsApproximatelyEqualToOrLessThan");
-                    lesser.FSetArguments(new PersistentArgument(typeof(float)), new PersistentArgument(typeof(float)));
-
-                    // Connect a to Clamp.value
-                    if (node.DataInputs[0].Source != null) new PendingConnection(node.DataInputs[0].Source, evt, lesser, 0).Connect(dataRoot);
-                    else lesser.PersistentArguments[0].Float = node.DataInputs[0].DefaultFloatValue;
-
-                    // Connect b to Clamp.max
-                    if (node.DataInputs[1].Source != null) new PendingConnection(node.DataInputs[1].Source, evt, lesser, 1).Connect(dataRoot);
-                    else lesser.PersistentArguments[1].Float = node.DataInputs[1].DefaultFloatValue;
-                    evt.PersistentCallsList.Add(lesser);
-
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "LessThan", typeof(float), typeof(float));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = lesser;
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
             case "add_ints":
                 {
-                    math_ints_op("op_Addition", typeof(int));
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-
-                    return;
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Add", typeof(int), typeof(int));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
-            case "sub_ints":
-                {
-                    math_ints_op("op_Subtraction", typeof(int));
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
-                }
+                return;
             case "mul_ints":
                 {
-                    math_ints_op("op_Multiply", typeof(int));
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Multiply", typeof(int), typeof(int));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
             case "div_ints":
                 {
-                    math_ints_op("op_Division", typeof(int));
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Divide", typeof(int), typeof(int));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
+            case "sub_ints":
+                {
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Subtract", typeof(int), typeof(int));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
+                }
+                return;
             case "greater_ints":
                 {
-                    math_ints_op("op_GreaterThan", typeof(bool));
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "GreaterThan", typeof(int), typeof(int));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
             case "lesser_ints":
                 {
-                    math_ints_op("op_LessThan", typeof(bool));
-
-                    var nextNode = node.FlowOutputs[0].Target?.Node;
-                    if (nextNode != null)
-                        nextNode.Book.CompileNode(evt, nextNode, dataRoot);
-                    return;
+                    int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "LessThan", typeof(int), typeof(int));
+                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.CompileNext(evt, dataRoot);
                 }
+                return;
             case "set_float_var": // old name support
             case "set_bowl_float_var":
                 {
@@ -882,33 +636,7 @@ public class CommonsCookBook : CookBook
                     return;
                 }
             case "fetch_delegate":
-                {
-                    // get dict
-                    int gotDict = evt.PersistentCallsList.AddGetDict();
-
-                    // for my sanity this is localized with a stupid format
-                    var getGuidStr2 = MakeCall<string>("Format", typeof(string), typeof(object));
-                    getGuidStr2.PersistentArguments[0].String = "{0}";
-                    if (node.DataInputs[0].Source != null) new PendingConnection(node.DataInputs[0].Source, evt, getGuidStr2, 1).Connect(dataRoot);
-                    else getGuidStr2.PersistentArguments[1].FSetType(PersistentArgumentType.String).FSetString(node.DataInputs[0].DefaultStringValue);
-                    evt.PersistentCallsList.Add(getGuidStr2);
-
-                    int gotValue = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, object>).GetMethod("TryGetValue"),
-                            gotDict, evt.PersistentCallsList.IndexOf(getGuidStr2), null);
-
-                    int arrIdx = evt.PersistentCallsList.Count - 4;
-
-                    var arrGetIdx = typeof(Array).GetMethod("GetValue", new Type[] { typeof(int) });
-                    int getOut = evt.PersistentCallsList.AddRunMethod(arrGetIdx, arrIdx, new PersistentArgument(typeof(int)).FSetInt(1));
-
-                    node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getOut];
-
-                    var evtNext2 = node.FlowOutputs[0].Target?.Node;
-                    if (evtNext2 != null)
-                        evtNext2.Book.CompileNode(evt, evtNext2, dataRoot);
-                }
-                return;
+                throw new NotImplementedException("Error! Delegates are no longer supported for security reasons.");
             case "set_global_SystemObject_var":
                 {
                     // get dict
@@ -1049,152 +777,7 @@ public class CommonsCookBook : CookBook
                     return;
                 }
                 else if (node.BookTag.StartsWith("delegate"))
-                {
-                    // added tons of awesome utility functions, 
-                    // which should make this so much easier
-                    // pt1: creating the evt
-                    int ultType = -1;
-                    Type evtType = null;
-                    Type actionType = null;
-                    // i cannot be bothered
-                    switch (node.BookTag)
-                    {
-                        case "delegate0":
-                            evtType = typeof(UltEvent);
-                            actionType = typeof(Action);
-                            break;
-                        case "delegate1":
-                            evtType = typeof(UltEvent<object>);
-                            actionType = typeof(Action<>);
-                            break;
-                        case "delegate2":
-                            evtType = typeof(UltEvent<object, object>);
-                            actionType = typeof(Action<,>);
-                            break;
-                        case "delegate3":
-                            evtType = typeof(UltEvent<object, object, object>);
-                            actionType = typeof(Action<,,>);
-                            break;
-                        case "delegate4":
-                            evtType = typeof(UltEvent<object, object, object, object>);
-                            actionType = typeof(Action<,,,>);
-                            break;
-                    }
-
-                    evt.PersistentCallsList.AddDebugLog("Getting type:");
-                    ultType = evt.PersistentCallsList.FindOrAddGetTyper(evtType);
-                    evt.PersistentCallsList.AddDebugLog("got!");
-                    evt.PersistentCallsList.AddDebugLog(ultType);
-
-                    if (node.DataInputs.Length > 0)
-                        actionType = actionType.MakeGenericType(node.DataInputs.Select(di => Type.GetType(di.DefaultStringValue)).ToArray());
-
-                    evt.PersistentCallsList.AddDebugLog("creating floater:");
-                    // create the floating delegate target
-                    var evtInstance = MakeCall<Activator>("CreateInstance", typeof(Type));
-                    evtInstance.PersistentArguments[0].ToRetVal(ultType, typeof(Type));
-                    evt.PersistentCallsList.Add(evtInstance);
-                    int floatedIdx = evt.PersistentCallsList.Count - 1;
-                    evt.PersistentCallsList.AddDebugLog("created! (cant tostring tho)");
-
-                    // make a non-floater for compilation
-                    var evtBase = dataRoot.StoreComp<UltEventHolder>("baseDelEvent");
-                    evtBase.Event.FSetPCalls(new());
-                    evtBase.gameObject.SetActive(true);
-
-                    foreach (var o in node.DataOutputs)
-                    {
-                        if (o.Name.StartsWith("Parameter "))
-                        {
-                            o.CompEvt = evtBase.Event;
-                            o.CompAsParam = int.Parse(o.Name.Replace("Parameter ", "")) - 1;
-                            o.UseCompAsParam = true;
-                        }
-                    }
-
-                    // compile the non-floater
-                    var delNext = node.FlowOutputs[1].Target?.Node;
-                    if (delNext != null)
-                        delNext.Book.CompileNode(evtBase.Event, delNext, evtBase.transform);
-
-                    evt.PersistentCallsList.AddDebugLog("copying from template to floater");
-                    // copy PersistentCalls list from non-floater 2 floater
-                    var getBaseEvent = MakeCall<UltEventHolder>("get_Event", evtBase);
-                    evt.PersistentCallsList.Add(getBaseEvent);
-                    var getPcallMethod = typeof(UltEventBase).GetMethod("get_PersistentCallsList", (BindingFlags)60);
-                    int basePcalls = evt.PersistentCallsList.AddRunMethod(getPcallMethod, evt.PersistentCallsList.Count - 1);
-                    evt.PersistentCallsList.AddDebugLog("got pcalls");
-
-
-                    var pCallField = typeof(UltEventBase).GetField("_PersistentCalls", (BindingFlags)60);
-                    evt.PersistentCallsList.AddSetFieldValue(pCallField, floatedIdx, basePcalls);
-                    evt.PersistentCallsList.AddDebugLog("set pcalls");
-                    evt.PersistentCallsList.AddDebugLog("floater is informed:");
-                    evt.PersistentCallsList.AddDebugLog(floatedIdx);
-
-                    evt.PersistentCallsList.AddDebugLog("forming delegate...");
-                    // alr, the floater is informed!
-                    // now, Make a Delegate from Invoke(...)
-                    int invokeMethod = evt.PersistentCallsList.FindOrAddGetMethodInfo(evtType.GetMethod("Invoke", evtType.GenericTypeArguments));
-                    int actionTypeIdx = evt.PersistentCallsList.FindOrAddGetTyper(actionType);
-
-                    var createDel = typeof(Delegate).GetMethod("CreateDelegate", new Type[] { typeof(Type), typeof(object), typeof(MethodInfo) });
-                    var makeDel = new PersistentCall(createDel, null);
-                    makeDel.PersistentArguments[0].ToRetVal(actionTypeIdx, typeof(Type));
-                    makeDel.PersistentArguments[1].ToRetVal(floatedIdx, typeof(object));
-                    makeDel.PersistentArguments[2].ToRetVal(invokeMethod, typeof(MethodInfo));
-                    evt.PersistentCallsList.Add(makeDel);
-                    int delMade = evt.PersistentCallsList.Count - 1;
-                    evt.PersistentCallsList.AddDebugLog("made delegate:");
-                    evt.PersistentCallsList.AddDebugLog(delMade);
-
-                    
-                    if (node.DataOutputs[0].Targets.Count > 0) // only add delegate to dict if the user wants to
-                    {
-                        evt.PersistentCallsList.AddDebugLog("making guid");
-                        // awesome, at this point we have a dict, delegate, floater
-                        // with custom scripting within it
-                        // now we just gotta generate & output a guid + store in dict w/ guid
-                        var getGuid = MakeCall<Guid>("NewGuid");
-                        evt.PersistentCallsList.Add(getGuid);
-
-                        var getGuidStr = MakeCall<string>("Format", typeof(string), typeof(object));
-                        getGuidStr.PersistentArguments[0].String = "{0}";
-                        getGuidStr.PersistentArguments[1].ToRetVal(evt.PersistentCallsList.Count - 1, typeof(object));
-                        evt.PersistentCallsList.Add(getGuidStr);
-
-                        evt.PersistentCallsList.AddDebugLog("got guid:");
-                        evt.PersistentCallsList.AddDebugLog(evt.PersistentCallsList.IndexOf(getGuidStr));
-
-                        evt.PersistentCallsList.AddEnsureDict(node);
-                        int gotDict = evt.PersistentCallsList.AddGetDict();
-
-                        evt.PersistentCallsList.AddDebugLog("got dict:");
-                        evt.PersistentCallsList.AddDebugLog(gotDict);
-
-                        // put {GUID:Delegate} kvp into dict :)
-                        evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, object>).GetMethod("Add"),
-                            gotDict, new object[] { evt.PersistentCallsList.IndexOf(getGuidStr), delMade });
-
-                        evt.PersistentCallsList.AddDebugLog("added kvp to dict");
-
-                        node.DataOutputs[0].CompCall = getGuidStr; // delegate
-                    }
-
-                    // now:
-                    // - also add a node to fetch from assembly_resolve_in_progress
-
-                    // compile the remaining evt, post-del
-                    node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[1].CompCall = evt.PersistentCallsList[delMade]; // delegate itself
-                    node.DataOutputs[1].CompEvt = evt;
-
-                    var evtNext = node.FlowOutputs[0].Target?.Node;
-                    if (evtNext != null)
-                        evtNext.Book.CompileNode(evt, evtNext, dataRoot);
-
-                    return;
-                }
+                    throw new NotImplementedException("Error! Delegates are no longer supported for security reasons.");
                 return;
         }
     }

@@ -41,6 +41,8 @@ namespace NoodledEvents
         }
 
         // pcall is expected to not be in the event yet
+        public static void QuickCompile(this NoodleDataInput @in, UltEventBase evt, int pcall, int arg, Transform dataroot)
+            => QuickCompile(@in, evt, evt.PersistentCallsList[pcall], arg, dataroot);
         public static void QuickCompile(this NoodleDataInput @in, UltEventBase evt, PersistentCall pcall, int arg, Transform dataroot)
             => QuickCompile(@in, pcall.Method, evt, pcall, arg, dataroot);
         public static void QuickCompile(this NoodleDataInput @in, MethodBase meth, UltEventBase evt, PersistentCall pcall, int arg, Transform dataroot)

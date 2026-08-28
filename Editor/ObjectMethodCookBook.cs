@@ -469,10 +469,10 @@ public class ObjectMethodCookBook : CookBook
             }
         }
 
-        bool shouldUltSkip = !(EditorPrefs.GetBool("InlineUltswaps") && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && !meth.Method.IsStatic);
+        bool shouldUltSwap = (EditorPrefs.GetBool("InlineUltswaps") && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && !meth.Method.IsStatic);
 
         #region Reflection Based Method
-        if (!shouldUltSkip && NeedsReflection(meth.Method)) // bonus retvals! // isStatic here bc im repurposing this func to handle statics with reference params
+        if (!shouldUltSwap && NeedsReflection(meth.Method)) // bonus retvals! // isStatic here bc im repurposing this func to handle statics with reference params
         {
             if (meth.Method.ContainsGenericParameters)
                 throw new Exception("Cannot compile node with Generic Types, Please specify types for " + meth.Method.Name);
