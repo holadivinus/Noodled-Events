@@ -34,8 +34,10 @@ namespace NoodledEvents
             return types.ToArray();
         }
         public static void CompileNext(this SerializedNode node, UltEventBase evt, Transform dataRoot)
+            => CompileNext(node, evt, dataRoot, 0);
+        public static void CompileNext(this SerializedNode node, UltEventBase evt, Transform dataRoot, int flow)
         {
-            var nextNode = node.FlowOutputs[0].Target?.Node;
+            var nextNode = node.FlowOutputs[flow].Target?.Node;
             if (nextNode != null)
                 nextNode.Book.CompileNode(evt, nextNode, dataRoot);
         }

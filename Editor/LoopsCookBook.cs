@@ -32,6 +32,11 @@ public class LoopsCookBook : CookBook
             outputs: () => new Pin[0],
             bookTag: "break"));
 
+        allDefs.Add(new NodeDef(this, "loops.SLZ_foreach (no break/continue)",
+            inputs: () => new[] { new Pin("Exec"), new("Array", typeof(Array)) },
+            outputs: () => new[] { new Pin("Loop"), new Pin("object", typeof(object)), new Pin("i", typeof(int)), new Pin("Done") },
+            bookTag: "SLZ_foreach"));
+
         progressCallback.Invoke(allDefs, 1);
         completedCallback.Invoke();
     }
@@ -197,6 +202,35 @@ public class LoopsCookBook : CookBook
                 evt.PersistentCallsList.Add(new PersistentCall(typeof(UltEventHolder).GetMethod("Invoke", new Type[0]), p.parent.GetChild(1).GetComponent<UltEventHolder>()));
                 break;
             }
+            case "SLZ_foreach":
+                {
+                    if (node.DataInputs[0].Source == null)
+                        throw new Exception("Tried to compile an SLZ_foreach loop with no Array!");
+
+                    if (node.FlowOutputs[0].Target != null)
+                    {
+                        var iterList = dataRoot.StoreComp<SystemObjectListHolder>($"SLZ_Foreach in [{node.DataInputs[0].Source.Node.Name}]");
+                        iterList.gameObject.SetActive(true);
+
+                        int setArr = evt.PersistentCallsList.AddPCall(typeof(SystemObjectListHolder), "SetFromArray", iterList, typeof(Array));
+                        node.DataInputs[0].QuickCompile(evt, setArr, 0, iterList.transform);
+
+                        int forEachEvt = evt.PersistentCallsList.AddPCall(typeof(SystemObjectListHolder), "ForEachEvent", iterList);
+
+                        iterList.forItemEvent = new();
+                        node.DataOutputs[0].CompEvt = iterList.forItemEvent;
+                        node.DataOutputs[0].UseCompAsParam = true;
+                        node.DataOutputs[0].CompAsParam = 0;
+
+                        node.DataOutputs[1].CompEvt = iterList.forItemEvent;
+                        node.DataOutputs[1].UseCompAsParam = true;
+                        node.DataOutputs[1].CompAsParam = 1;
+
+                        node.CompileNext(iterList.forItemEvent, iterList.transform);
+                    }
+                    node.CompileNext(evt, dataRoot, 1);
+                    break;
+                }
         }
     }
 

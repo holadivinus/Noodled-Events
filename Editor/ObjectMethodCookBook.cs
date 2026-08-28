@@ -182,7 +182,6 @@ public class ObjectMethodCookBook : CookBook
         => meth.DeclaringType.IsConstructedGenericType
           || meth.IsConstructedGenericMethod
           || meth.GetParameters().Any(p => p.IsOut || p.ParameterType.IsByRef);
-        //!(inlineUltswaps && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && !meth.IsStatic);
     
           
     public override void CompileNode(UltEventBase evt, SerializedNode node, Transform dataRoot)
@@ -469,10 +468,11 @@ public class ObjectMethodCookBook : CookBook
             }
         }
 
-        bool shouldUltSwap = (EditorPrefs.GetBool("InlineUltswaps") && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && !meth.Method.IsStatic);
+        bool shouldUltSwap = (EditorPrefs.GetBool("InlineUltswaps") && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && !meth.Method.IsStatic && node.DataInputs[0].Source != null);
+        bool isReflectionRetVal = !meth.Method.IsStatic && (!typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) || node.DataInputs[0].Source != null);
 
         #region Reflection Based Method
-        if (!shouldUltSwap && NeedsReflection(meth.Method)) // bonus retvals! // isStatic here bc im repurposing this func to handle statics with reference params
+        if (!shouldUltSwap && (NeedsReflection(meth.Method) || isReflectionRetVal))
         {
             if (meth.Method.ContainsGenericParameters)
                 throw new Exception("Cannot compile node with Generic Types, Please specify types for " + meth.Method.Name);
@@ -495,6 +495,15 @@ public class ObjectMethodCookBook : CookBook
             getEvt.AddDebugLog("Set Method to Cache:");
             getEvt.AddDebugLog(methInfo);
 
+            // fill list
+            var paramsList = cache.gameObject.AddComponent<SystemObjectListHolder>();
+            int objT = getEvt.FindOrAddGetTyper<object>();
+            var mkArr = getEvt.AddPCall(typeof(Array), nameof(Array.CreateInstance), typeof(Type), typeof(int));
+            getEvt[mkArr].PersistentArguments[0].ToRetVal(objT, typeof(Type));
+            getEvt[mkArr].PersistentArguments[1].FSetType(PersistentArgumentType.Int).FSetInt(meth.Parameters.Length).FSetString(typeof(int).AssemblyQualifiedName);
+            var stArr = getEvt.AddPCall(typeof(SystemObjectListHolder), "SetFromArray", paramsList, typeof(object[]));
+            getEvt[stArr].PersistentArguments[0].ToRetVal(mkArr, typeof(object[]));
+
             int nuke = getEvt.AddPCall(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
             getEvt[nuke].PersistentArguments[0].ToObjVal(filler.gameObject, typeof(UnityEngine.Object));
 
@@ -503,15 +512,16 @@ public class ObjectMethodCookBook : CookBook
 
             // gotta fill this, hopefully cam says yes
             // vvvvvvvvvvvvvvvvv fill ParamArray vvvvvvvvvvvvvvv
-            var paramsList = cache.gameObject.AddComponent<SystemObjectListHolder>();
 
-            evt.PersistentCallsList.AddPCall(typeof(SystemObjectListHolder), "Clear", paramsList);
             var paramz = node.DataInputs.Skip(meth.Method.IsStatic ? 0 : 1);
+            int i = 0;  
             foreach (var p in paramz)
             {
-                var addP = new PersistentCall(typeof(SystemObjectListHolder).GetMethod("Add", new Type[] { typeof(object) }), paramsList);
-                p.QuickCompile(evt, addP, 0, dataRoot);
+                var addP = new PersistentCall(typeof(SystemObjectListHolder).GetMethod("Set", new Type[] { typeof(object), typeof(int) }), paramsList);
+                p.QuickCompile(typeof(object), evt, addP, 0, dataRoot);
+                addP.PersistentArguments[1].Int = i;
                 evt.PersistentCallsList.Add(addP);
+                i++;
             }
             var paramArrPcal = new PersistentCall();
             paramArrPcal.FSetMethodName("ToArray");
