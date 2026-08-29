@@ -551,12 +551,25 @@ public class ObjectMethodCookBook : CookBook
             else node.DataInputs[0].QuickCompile(evt, finInvok, 1, dataRoot);
             finInvok.PersistentArguments[2].ToRetVal(paramArr, typeof(object[]));
             evt.PersistentCallsList.Add(finInvok);
-            
+
+            int c = 0;
             if (meth.Method.GetReturnType() != typeof(void))
             {
-                node.DataOutputs[0].CompEvt = evt;
-                node.DataOutputs[0].CompCall = finInvok;
+                node.DataOutputs[c].CompEvt = evt;
+                node.DataOutputs[c].CompCall = finInvok;
+                c++;
             }
+            for (; c < node.DataOutputs.Length; c++)
+            {
+                var getIt = evt.PersistentCallsList[evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.GetArrayElement), typeof(Array), typeof(int))];
+                getIt.PersistentArguments[0].ToRetVal(paramArr, typeof(Array));
+                int pNum = Array.IndexOf(node.DataInputs, node.DataInputs.FirstOrDefault(di => di.Name == node.DataOutputs[c].Name));
+                if (meth.Method.NeedsInstance()) pNum--;
+                getIt.PersistentArguments[1].Int = pNum;
+                node.DataOutputs[c].CompCall = getIt;
+                node.DataOutputs[c].CompEvt = evt;
+            }
+            
 
             node.CompileNext(evt, dataRoot);
             return;
