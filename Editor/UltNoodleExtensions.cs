@@ -99,46 +99,15 @@ namespace NoodledEvents
 
         public static Type[] GetAllTypes()
         {
-            /*foreach (var assembl in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                if (!assembl.FullName.StartsWith("UnityEditor"))
-                    Debug.Log(assembl.FullName);
-            }*/
-            /*foreach (Assembly ass in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                foreach (Type t in ass.GetTypes())
-                {
-                    if (t.IsSubclassOf(typeof(Component)))
-                    {
-                        try
-                        {
-                            foreach (var prop in t.GetProperties())
-                            {
-                                if (prop.PropertyType == typeof(object))
-                                {
-                                    Log(t.Name + "." + prop.Name);
-                                }
-                            }
-                        }
-                        catch (TypeLoadException) { }
-                    }
-                }
-            }*/
             
             //EditorUtility.DisplayProgressBar("Finding Types...", "", 0);
             var assembs = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.FullName.StartsWith("UnityEditor"));
-            //string tlist = "";
-            //foreach (var a in assembs)
-            {
-                //tlist += "\n" + a.FullName;
-            }
-            //Debug.Log(tlist); 
-            float n = (float)assembs.Count();
+
+            float n = assembs.Count();
             int i = 0;
             var types = assembs
                 .SelectMany(assembly =>
                 {
-                    //EditorUtility.DisplayProgressBar("Finding Types...", assembly.FullName, (++i)/n);
                     try
                     {
                         return assembly.GetTypes();

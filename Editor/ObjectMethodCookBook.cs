@@ -281,70 +281,47 @@ public class ObjectMethodCookBook : CookBook
                             p = p.parent;
                         if (p == null) return; // user error lol
 
-                        var BLXRComp = p.parent.GetChild(2).GetComponent(Storz.Item1);
+                        var fakeVar = p.parent.GetChild(2).GetComponent(Storz.storT);
 
                         // if a PCall has this as its source, it needs to be retargetted.
-                        UnityEngine.Object SourceMarker = (UnityEngine.Object)Storz.methods.get.Invoke(BLXRComp, null);
+                        UnityEngine.Object SourceMarker = (UnityEngine.Object)Storz.methods.get.Invoke(fakeVar, null);
 
+                        
+                        int fakeID;
+                        {
+                            int mkJson = evt.PersistentCallsList.AddPCall(typeof(JsonUtility), "ToJson", typeof(object));
+                            evt.PersistentCallsList[mkJson].PersistentArguments[0].ToObjVal(fakeVar, typeof(object));
+                            int cutStart = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                            evt.PersistentCallsList[cutStart].PersistentArguments[0].ToRetVal(mkJson, typeof(string));
+                            evt.PersistentCallsList[cutStart].PersistentArguments[1].String = "{\"heldValue\":{";
+                            evt.PersistentCallsList[cutStart].PersistentArguments[2].String = string.Empty;
+                            int cutEnd = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                            evt.PersistentCallsList[cutEnd].PersistentArguments[0].ToRetVal(cutStart, typeof(string));
+                            evt.PersistentCallsList[cutEnd].PersistentArguments[1].String = "}}";
+                            evt.PersistentCallsList[cutEnd].PersistentArguments[2].String = string.Empty;
 
-                        // ToJson the BLXRComp, and get the ID string to replace on the target events.
-                        var blxrTojson = new PersistentCall(typeof(JsonUtility).GetMethod("ToJson", new Type[] { typeof(object) }), null);
-                        blxrTojson.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = BLXRComp;
-                        evt.PersistentCallsList.Add(blxrTojson);
+                            fakeID = cutEnd;
+                        }
 
-                        // cut off the start of this tojson 
-                        var cutStart = new PersistentCall();
-                        cutStart.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-                        cutStart.FSetArguments(
-                            new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("^(.*\"m_HeldValue\":)"),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
-                            );
-                        evt.PersistentCallsList.Add(cutStart);
-
-                        // and the end
-                        var cutEnd = new PersistentCall();
-                        cutEnd.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-                        cutEnd.FSetArguments(
-                            new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString(",\"m_I(.)*"),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
-                            );
-                        evt.PersistentCallsList.Add(cutEnd); // Alr, this call's retval is the "to be replaced" ID!
-
-                        var blxrChange = new PersistentCall(Storz.methods.set, BLXRComp);
-                        if (node.DataInputs[0].Source != null)
-                            new PendingConnection(node.DataInputs[0].Source, evt, blxrChange, 0).Connect(dataRoot);
-                        else blxrChange.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = node.DataInputs[0].DefaultObject;
+                        var blxrChange = new PersistentCall(Storz.methods.set, fakeVar);
                         evt.PersistentCallsList.Add(blxrChange);
+                        node.DataInputs[0].QuickCompile(evt, blxrChange, 0, dataRoot);
 
-                        // ToJson the BLXRComp, and get the ID string to replace WITH on the target events.
-                        var blxrTojson2 = new PersistentCall(typeof(JsonUtility).GetMethod("ToJson", new Type[] { typeof(object) }), null);
-                        blxrTojson2.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = BLXRComp;
-                        evt.PersistentCallsList.Add(blxrTojson2);
+                        int realID;
+                        {
+                            int mkJson = evt.PersistentCallsList.AddPCall(typeof(JsonUtility), "ToJson", typeof(object));
+                            evt.PersistentCallsList[mkJson].PersistentArguments[0].ToObjVal(fakeVar, typeof(object));
+                            int cutStart = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                            evt.PersistentCallsList[cutStart].PersistentArguments[0].ToRetVal(mkJson, typeof(string));
+                            evt.PersistentCallsList[cutStart].PersistentArguments[1].String = "{\"heldValue\":{";
+                            evt.PersistentCallsList[cutStart].PersistentArguments[2].String = string.Empty;
+                            int cutEnd = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                            evt.PersistentCallsList[cutEnd].PersistentArguments[0].ToRetVal(cutStart, typeof(string));
+                            evt.PersistentCallsList[cutEnd].PersistentArguments[1].String = "}}";
+                            evt.PersistentCallsList[cutEnd].PersistentArguments[2].String = string.Empty;
 
-                        // cut off the start of this tojson 
-                        var cutStart2 = new PersistentCall();
-                        cutStart2.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-                        cutStart2.FSetArguments(
-                            new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("^(.*\"m_HeldValue\":)"),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
-                            );
-                        evt.PersistentCallsList.Add(cutStart2);
-
-                        // and the end
-                        var cutEnd2 = new PersistentCall();
-                        cutEnd2.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-                        cutEnd2.FSetArguments(
-                            new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString(",\"m_I(.)*"),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
-                            );
-                        evt.PersistentCallsList.Add(cutEnd2); // Alr, this call's retval is the "to be replaced WITH" ID!
-
-                        int replacedID = evt.PersistentCallsList.IndexOf(cutEnd);
-                        int replaceWithID = evt.PersistentCallsList.IndexOf(cutEnd2);
+                            realID = cutEnd;
+                        }
 
                         // now we'll tojson all descendent comps that ref SourceMarker.
                         foreach (Component comp in p.parent.GetChild(1).GetComponentsInChildren<Component>(true))
@@ -360,14 +337,12 @@ public class ObjectMethodCookBook : CookBook
                                     toJson.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = comp;
                                     evt.PersistentCallsList.Add(toJson);
                                     // Replace old ID with new 
-                                    var replaceIDcall = new PersistentCall();
-                                    replaceIDcall.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-                                    replaceIDcall.FSetArguments(
-                                        new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                                        new PersistentArgument().ToRetVal(replacedID, typeof(string)),
-                                        new PersistentArgument().ToRetVal(replaceWithID, typeof(string))
+                                    var replaceIDcall = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                                    evt.PersistentCallsList[replaceIDcall].FSetArguments(
+                                        new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 2, typeof(string)),
+                                        new PersistentArgument().ToRetVal(fakeID, typeof(string)),
+                                        new PersistentArgument().ToRetVal(realID, typeof(string))
                                         );
-                                    evt.PersistentCallsList.Add(replaceIDcall);
                                     // FromJson this comp:
                                     var fromJson = new PersistentCall(typeof(JsonUtility).GetMethod("FromJsonOverwrite", new Type[] { typeof(string), typeof(object) }), null);
                                     fromJson.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string));
@@ -476,6 +451,8 @@ public class ObjectMethodCookBook : CookBook
 
         bool shouldUltSwap = (EditorPrefs.GetBool("InlineUltswaps") && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && meth.Method.NeedsInstance() && node.DataInputs[0].Source != null);
         bool isReflectionRetVal = meth.Method.NeedsInstance() && (!typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) || node.DataInputs[0].Source != null);
+
+        shouldUltSwap |= meth.Method.NeedsInstance() && !NeedsReflection(meth.Method) && node.DataInputs[0].Source?.Node?.BookTag == "UltSwap-Head";
 
         #region Reflection Based Method
         if (!shouldUltSwap && (NeedsReflection(meth.Method) || isReflectionRetVal))

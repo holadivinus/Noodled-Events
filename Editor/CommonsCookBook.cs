@@ -109,16 +109,16 @@ public class CommonsCookBook : CookBook
 
             // scene storagers
             allDefs.Add(new NodeDef(this, $"vars.set_scene_{typeName}_var",
-                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("value", storager.Key) },
+                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("value", storager.Key), new Pin("Global", typeof(bool), @const: true) },
                 outputs: () => new[] { new Pin("done") },
                 bookTag: $"set_scene_{typeName}_var"));
             allDefs.Add(new NodeDef(this, $"vars.get_scene_{typeName}_var",
-                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true) },
+                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("Global", typeof(bool), @const: true) },
                 outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
                 bookTag: $"get_scene_{typeName}_var"));
             if (storager.Key != typeof(object))
                 allDefs.Add(new NodeDef(this, $"vars.get_or_init_scene_{typeName}_var",
-                    inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("default/init value", storager.Key, @const: true) },
+                    inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("default/init value", storager.Key, @const: true), new Pin("Global", typeof(bool), @const:true) },
                     outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
                     bookTag: $"get_or_init_scene_{typeName}_var"));
             // gobj storagers
@@ -137,17 +137,6 @@ public class CommonsCookBook : CookBook
                     outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
                     bookTag: $"get_or_init_gobj_{typeName}_var"));
         }
-
-        // Global Sys.Object vars
-        allDefs.Add(new NodeDef(this, "vars.set_global_SystemObject_var",
-            inputs: () => new[] { new Pin("Exec"), new Pin("Var Name", typeof(string), @const: true), new Pin("System.Object", typeof(object)) },
-            outputs: () => new[] { new Pin("done") },
-            bookTag: "set_global_SystemObject_var"
-            ));
-        allDefs.Add(new NodeDef(this, "vars.get_global_SystemObject_var",
-                inputs: () => new[] { new Pin("Exec"), new Pin("Var Name", typeof(string), @const: true) },
-                outputs: () => new[] { new Pin("done"), new Pin("System.Object", typeof(object)) },
-                bookTag: "get_global_SystemObject_var"));
 
         // Saved Sys.String vars
         allDefs.Add(new NodeDef(this, "vars.set_saved_string_var",
@@ -174,8 +163,6 @@ public class CommonsCookBook : CookBook
         completedCallback.Invoke();
     }
 
-    public const string dictStoreTypeStr = "UnityEngine.Rendering.LensFlareCommonSRP, Unity.RenderPipelines.Core.Runtime, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null";
-    public const string dictStoreFieldStr = "m_Padlock";
     public override void CompileNode(UltEventBase evt, SerializedNode node, Transform dataRoot)
     {
         base.CompileNode(evt, node, dataRoot);
@@ -184,113 +171,78 @@ public class CommonsCookBook : CookBook
         {
             // Type Agnostic set var code
 
-            // CONST ONLY
-            if (node.DataInputs[0].Source != null) node.DataInputs[0].Connect(null); // disconnect var_name vary cables
+            // NAME IS CONST ONLY
+            if (node.DataInputs[0].Source != null) node.DataInputs[0].Connect(null);
+            string nameChoice = node.DataInputs[0].DefaultStringValue;
+            var setPin = node.DataInputs.FirstOrDefault(ni => ni.Name == "value");
 
             // scene vars are made to be retargetted!
-            (Type holdT, (MethodInfo get, MethodInfo set) methods) storagerData = PendingConnection.CompStoragers[node.DataInputs[1].Type];
-            string varName = $"{(gobjRoot ? "gobj_" : "TEMP_scene_")}{node.DataInputs[1].Type.Type.GetFriendlyName()}_var_" + node.DataInputs[0].DefaultStringValue;
+            (Type holdT, (MethodInfo get, MethodInfo set) methods) storagerData = PendingConnection.CompStoragers[setPin.Type];
 
-            Component tempVarRef = (gobjRoot?.transform ?? dataRoot).Find(varName)?.GetComponent(storagerData.Item1);
-            if (tempVarRef == null)
+            Component varStore;
+            if (gobjRoot != null)
             {
-                tempVarRef = (gobjRoot?.transform ?? dataRoot).StoreComp(storagerData.holdT, varName);
+                string varName = $"gobj_{setPin.Type.Type.GetFriendlyName()}_var_" + nameChoice;
+                GameObject varHolder = gobjRoot.transform.Find(varName)?.gameObject;
+                varHolder ??= gobjRoot.transform.StoreComp(storagerData.holdT, varName).gameObject;
+                varStore = varHolder.GetComponent(storagerData.holdT);
             }
-
-
-            var setCall = new PersistentCall(storagerData.methods.set, tempVarRef);
-            if (node.DataInputs[1].Source != null) new PendingConnection(node.DataInputs[1].Source, evt, setCall, 0).Connect(dataRoot); // retval
-            else // const (todo: add more types)
+            else
             {
-                if (node.DataInputs[1].Type.Type == typeof(float))
-                    setCall.PersistentArguments[0].Float = node.DataInputs[1].DefaultFloatValue;
-                else if (node.DataInputs[1].Type.Type == typeof(UnityEngine.Object))
-                    setCall.PersistentArguments[0].Object = node.DataInputs[1].DefaultObject;
-                else if (node.DataInputs[1].Type.Type == typeof(int))
-                    setCall.PersistentArguments[0].Int = node.DataInputs[1].DefaultIntValue;
-                else if (node.DataInputs[1].Type.Type == typeof(string))
-                    setCall.PersistentArguments[0].String = node.DataInputs[1].DefaultStringValue;
-                else if (node.DataInputs[1].Type.Type == typeof(bool))
-                    setCall.PersistentArguments[0].Bool = node.DataInputs[1].DefaultBoolValue;
-                else if (node.DataInputs[1].Type.Type == typeof(Vector3))
-                    setCall.PersistentArguments[0].Vector3 = node.DataInputs[1].DefaultVector3Value;
-                //else
+                bool isGlobal = node.DataInputs.Any(di => di.Name == "Global" && di.DefaultBoolValue);
+                string varName = $"{(isGlobal ? "GLOBAL" : "SCENE")}_{setPin.Type.Type.GetFriendlyName()}_var_" + nameChoice;
+                varStore = node.Bowl.LastGenerated.transform.Find(varName + "/templateVar")?.gameObject.GetComponent(storagerData.holdT);
+                varStore ??= node.Bowl.LastGenerated.transform.StoreTransform(varName).StoreComp(storagerData.holdT, "templateVar");
             }
+            int ensureCall = evt.PersistentCallsList.AddPCall(typeof(GameObject), "SetActive", varStore.transform.parent.gameObject, typeof(bool));
+            evt.PersistentCallsList[ensureCall].PersistentArguments[0].Bool = true;
+            var setCall = new PersistentCall(storagerData.methods.set, varStore);
             evt.PersistentCallsList.Add(setCall);
+            setPin.QuickCompile(evt, setCall, 0, dataRoot);
 
-            var nextNode = node.FlowOutputs[0].Target?.Node;
-            if (nextNode != null)
-                nextNode.Book.CompileNode(evt, nextNode, dataRoot);
+            node.CompileNext(evt, dataRoot);
             return;
         }
         void GetSceneVar(GameObject gobjRoot)
         {
             // Type Agnostic Get var code
 
-            // CONST ONLY
-            if (node.DataInputs[0].Source != null) node.DataInputs[0].Connect(null); // disconnect var_name vary cables
+            // NAME IS CONST ONLY
+            if (node.DataInputs[0].Source != null) node.DataInputs[0].Connect(null);
+            string nameChoice = node.DataInputs[0].DefaultStringValue;
+            object defaultValue = node.DataInputs.FirstOrDefault(ni => ni.Name == "default/init value")?.DefaultStringValue;
 
             // scene vars are made to be retargetted!
             (Type holdT, (MethodInfo get, MethodInfo set) methods) storagerData = PendingConnection.CompStoragers[node.DataOutputs[0].Type];
-            string varName = $"{(gobjRoot ? "gobj_" : "TEMP_scene_")}{node.DataOutputs[0].Type.Type.GetFriendlyName()}_var_" + node.DataInputs[0].DefaultStringValue;
 
-            Component tempVarRef = (gobjRoot?.transform ?? dataRoot).Find(varName)?.GetComponent(storagerData.Item1);
-            if (tempVarRef == null)
+            Component varStore;
+            if (gobjRoot != null)
             {
-                tempVarRef = (gobjRoot?.transform ?? dataRoot).StoreComp(storagerData.Item1, varName);
-                if (node.Name.StartsWith("vars.get_or_init_gobj_"))
-                    storagerData.methods.set.Invoke(tempVarRef, new object[] { node.DataInputs[2].GetDefault() });
+                string varName = $"gobj_{node.DataOutputs[0].Type.Type.GetFriendlyName()}_var_" + nameChoice;
+                GameObject varHolder = gobjRoot.transform.Find(varName)?.gameObject;
+                varHolder ??= gobjRoot.transform.StoreComp(storagerData.holdT, varName).gameObject;
+                varStore = varHolder.GetComponent(storagerData.holdT);
+                if (defaultValue != null) storagerData.methods.set.Invoke(varStore, new object[] { defaultValue });
             }
-
-            var getCall = new PersistentCall(storagerData.methods.get, tempVarRef);
+            else
+            {
+                bool isGlobal = node.DataInputs.Any(di => di.Name == "Global" && di.DefaultBoolValue);
+                string varName = $"{(isGlobal ? "GLOBAL" : "SCENE")}_{node.DataOutputs[0].Type.Type.GetFriendlyName()}_var_" + nameChoice;
+                varStore = node.Bowl.LastGenerated.transform.Find(varName + "/templateVar")?.gameObject.GetComponent(storagerData.holdT);
+                varStore ??= node.Bowl.LastGenerated.transform.StoreTransform(varName).StoreComp(storagerData.holdT, "templateVar");
+                if (defaultValue != null) storagerData.methods.set.Invoke(varStore, new object[] { defaultValue });
+            }
+            int ensureCall = evt.PersistentCallsList.AddPCall(typeof(GameObject), "SetActive", varStore.transform.parent.gameObject, typeof(bool));
+            evt.PersistentCallsList[ensureCall].PersistentArguments[0].Bool = true;
+            var getCall = new PersistentCall(storagerData.methods.get, varStore);
             evt.PersistentCallsList.Add(getCall);
             node.DataOutputs[0].CompCall = getCall;
             node.DataOutputs[0].CompEvt = evt;
 
-            var nextNode = node.FlowOutputs[0].Target?.Node;
-            if (nextNode != null)
-                nextNode.Book.CompileNode(evt, nextNode, dataRoot);
+            node.CompileNext(evt, dataRoot);
             return;
         }
-        void math_ints_op(string op_name, Type outType)
-        {
-            var SqlInt32 = typeof(System.Data.SqlTypes.SqlInt32);
-            var SqlInt32Implicit = SqlInt32.GetMethod("op_Implicit", new Type[] { typeof(int) });
-            var SqlInt32Operation = SqlInt32.GetMethod(op_name);
-
-            var impCallA = new PersistentCall(SqlInt32Implicit, null);
-            if (node.DataInputs[0].Source != null) new PendingConnection(node.DataInputs[0].Source, evt, impCallA, 0).Connect(dataRoot);
-            else impCallA.PersistentArguments[0].Int = node.DataInputs[0].DefaultIntValue;
-            var impCallA_idx = evt.PersistentCallsList.Count;
-            evt.PersistentCallsList.Add(impCallA);
-
-            var impCallB = new PersistentCall(SqlInt32Implicit, null);
-            if (node.DataInputs[1].Source != null) new PendingConnection(node.DataInputs[1].Source, evt, impCallB, 0).Connect(dataRoot);
-            else impCallB.PersistentArguments[0].Int = node.DataInputs[1].DefaultIntValue;
-            var impCallB_idx = evt.PersistentCallsList.Count;
-            evt.PersistentCallsList.Add(impCallB);
-
-            var opCall = new PersistentCall(SqlInt32Operation, null);
-            opCall.PersistentArguments[0].ToRetVal(impCallA_idx, SqlInt32);
-            opCall.PersistentArguments[1].ToRetVal(impCallB_idx, SqlInt32);
-            var opCall_idx = evt.PersistentCallsList.Count;
-            evt.PersistentCallsList.Add(opCall);
-
-            // string.Concat(object arg0) is stripped, using string.Concat(object arg0, object arg1)
-            var stringConcatCall = new PersistentCall(typeof(string).GetMethod("Concat", new Type[] { typeof(object), typeof(object) }), null);
-            stringConcatCall.PersistentArguments[0].ToRetVal(opCall_idx, typeof(object));
-            stringConcatCall.PersistentArguments[1].ToObjVal(null, typeof(object)); // check if generates valid ult
-            var concatCall_idx = evt.PersistentCallsList.Count;
-            evt.PersistentCallsList.Add(stringConcatCall);
-
-            var intConvertCall = new PersistentCall(outType.GetMethod("Parse", new Type[] { typeof(string) }), null);
-            intConvertCall.PersistentArguments[0].ToRetVal(concatCall_idx, typeof(string));
-            var intConvertCall_idx = evt.PersistentCallsList.Count;
-            evt.PersistentCallsList.Add(intConvertCall);
-
-            node.DataOutputs[0].CompEvt = evt;
-            node.DataOutputs[0].CompCall = intConvertCall;
-        }
+        
         switch (node.BookTag)
         {
             case "wait":
@@ -627,53 +579,14 @@ public class CommonsCookBook : CookBook
                 throw new NotImplementedException("Error! Delegates are no longer supported for security reasons.");
             case "set_global_SystemObject_var":
                 {
-                    // get dict
-                    evt.PersistentCallsList.AddEnsureDict(node);
-                    int gotDict = evt.PersistentCallsList.AddGetDict();
-
-                    MethodInfo setMethod = typeof(Dictionary<string, object>).GetMethod("set_Item", (BindingFlags)60);
-                    var nameArg = new PersistentArgument(typeof(string)); nameArg.String = node.DataInputs[0].DefaultStringValue;
-                    if (node.DataInputs[1].Source == null)
-                    {
-                        var constVal = node.DataInputs[1].GetDefault();
-                        var arg = new PersistentArgument(constVal.GetType());
-                        arg.Value = constVal;
-                        evt.PersistentCallsList.AddRunMethod(setMethod, gotDict, nameArg, arg);
-                    }
-                    else
-                    {
-                        if (node.DataInputs[1].Source.CompEvt != evt) throw new Exception("Can't transfer data for global vars! (todo)");
-                        if (node.DataInputs[1].Source.UseCompAsParam) throw new Exception("Can't use event params for global vars! (todo)");
-                        evt.PersistentCallsList.AddRunMethod(setMethod, gotDict, nameArg, evt.PersistentCallsList.IndexOf(node.DataInputs[1].Source.CompCall));
-                    }
-
-                    evt.PersistentCallsList.AddDebugLog(gotDict, true);
-
-                    // compile next node.
-                    var evtNext3 = node.FlowOutputs[0].Target?.Node;
-                    if (evtNext3 != null)
-                        evtNext3.Book.CompileNode(evt, evtNext3, dataRoot);
+                    // autoconvert?
+                    throw new NotSupportedException("set_global_SystemObject_var is no longer supported");
                 }
-                break;
             case "get_global_SystemObject_var":
                 {
-                    // get dict
-                    evt.PersistentCallsList.AddEnsureDict(node);
-                    int gotDict = evt.PersistentCallsList.AddGetDict();
-
-                    MethodInfo getMethod = typeof(Dictionary<string, object>).GetMethod("get_Item", (BindingFlags)60);
-                    var nameArg = new PersistentArgument(typeof(string)); nameArg.String = node.DataInputs[0].DefaultStringValue;
-                    int gotValue = evt.PersistentCallsList.AddRunMethod(getMethod, gotDict, nameArg);
-
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[gotValue];
-                    node.DataOutputs[0].CompEvt = evt;
-
-                    // compile next node.
-                    var evtNext3 = node.FlowOutputs[0].Target?.Node;
-                    if (evtNext3 != null)
-                        evtNext3.Book.CompileNode(evt, evtNext3, dataRoot);
+                    // autoconvert?
+                    throw new NotSupportedException("get_global_SystemObject_var is no longer supported");
                 }
-                break;
             case "set_saved_string_var":
                 {
                     // kys
@@ -759,9 +672,19 @@ public class CommonsCookBook : CookBook
                 }
                 else if (node.BookTag.Contains("_gobj_") && node.BookTag.EndsWith("_var"))
                 {
+                    GameObject targVarHolder;
                     if (node.BookTag.StartsWith("get_"))
-                        GetSceneVar((GameObject)node.DataInputs[1].DefaultObject);
-                    else SetSceneVar((GameObject)node.DataInputs[2].DefaultObject);
+                    {
+                        targVarHolder = (GameObject)node.DataInputs[1].DefaultObject;
+                        if (targVarHolder == null) throw new Exception("No gameobject supplied to Gameobject var!");
+                        GetSceneVar(targVarHolder);
+                    }
+                    else
+                    {
+                        targVarHolder = (GameObject)node.DataInputs[2].DefaultObject;
+                        if (targVarHolder == null) throw new Exception("No gameobject supplied to Gameobject var!");
+                        SetSceneVar(targVarHolder);
+                    }
                     return;
                 }
                 else if (node.BookTag.StartsWith("delegate"))
@@ -776,207 +699,178 @@ public class CommonsCookBook : CookBook
     }
     private void handleSceneVars(SerializedBowl bowl)
     {
-        // First, figure var gameobjs
-        List<(GameObject, Type)> vars = new();
-        foreach (var node in bowl.NodeDatas)
-            if (node.Book == this && ((node.BookTag.StartsWith("get_scene_") || node.BookTag.StartsWith("set_scene_")) && node.BookTag.EndsWith("_var")))
-            {
-                // find the compstorager transf
-                for (int i = 0; i < bowl.LastGenerated.transform.childCount; i++)
+        var sceneNodes = bowl.EntryNode.GetDescendants().Where(d => d.Book == this && (d.Name.StartsWith("vars.set_scene_") || d.Name.StartsWith("vars.get_scene_") || d.Name.StartsWith("vars.get_or_init_scene_"))).Distinct();
+        var evtsToRetarget = sceneNodes.SelectMany(sn => sn.CollectCompiledEvts());
+        // shitttttt gunk droid
+        // we dont know what components hold these evts,
+        // just that they're under evt_generated
+        // we'll compose a Dictionary<UltEventBase, MonoBehaviour> to map them to comps
+        Dictionary<UltEventBase, Component> mappings = new() { { bowl.Event, bowl.EventHolder } };
+        foreach (var c in bowl.LastGenerated.GetComponentsInChildren<MonoBehaviour>(true))
+            foreach (var f in c.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+                if (typeof(UltEventBase).IsAssignableFrom(f.FieldType))
                 {
-                    GameObject c = bowl.LastGenerated.transform.GetChild(i).gameObject;
-                    if (c.name.StartsWith("TEMP_scene_") && c.gameObject.name.EndsWith("_var_" + node.DataInputs[0].DefaultStringValue))
-                    {
-                        vars.Add((c, node.BookTag.StartsWith("set") ? node.DataInputs[1].Type : node.DataOutputs[0].Type));
-                        break;
-                    }
+                    UltEventBase foundEvt = f.GetValue(c) as UltEventBase;
+                    if (foundEvt == null) continue;
+                    if (evtsToRetarget.Contains(foundEvt))
+                        mappings[foundEvt] = c;
                 }
-            }
-        vars = vars.Distinct().ToList();
 
-        // early exit if none
-        if (vars.Count == 0) return;
-
-        // we have vars and need to do a ton of bs
-        // move entry event to LastGenerated, so it can possibly be retargetted
-        var movedEntryEvt = bowl.LastGenerated.transform.StoreComp<UltEventHolder>("Moved Entry Event");
-        movedEntryEvt.Event.EnsurePCallList();
-        movedEntryEvt.Event.CopyFrom(bowl.Event);
-
-        bowl.Event.Clear(); // god
-
-        // I FORGOR ABT PARAMS
-        // we need to transfer params to the moved entry evt :(
-        foreach (var pcall in movedEntryEvt.Event.PersistentCallsList.ToArray())
-            for (int i = 0; i < pcall.PersistentArguments.Length; i++)
-            {
-                PersistentArgument argument = pcall.PersistentArguments[i];
-                if (argument.Type == PersistentArgumentType.Parameter)
-                {
-                    new PendingConnection(bowl.EntryNode.DataOutputs[argument.FGetInt()], movedEntryEvt.Event, pcall, i).Connect(bowl.LastGenerated.transform);
-                    // so this is awkward
-                    // PendingConnection.Connect() is expected to run before a pcall is in the list, not after
-                    var getr = movedEntryEvt.Event.PersistentCallsList[movedEntryEvt.Event.PersistentCallsList.Count - 1];
-                    movedEntryEvt.Event.PersistentCallsList.Remove(getr);
-                    movedEntryEvt.Event.PersistentCallsList.SafeInsert(movedEntryEvt.Event.PersistentCallsList.IndexOf(pcall), getr);
-                    pcall.PersistentArguments[i].FSetInt(movedEntryEvt.Event.PersistentCallsList.IndexOf(pcall) - 1);
-                }
-            }
-
-
-        var varEnsurementRoot = bowl.LastGenerated.transform.StoreTransform("Scene Var Ensurement");
-
-        foreach ((GameObject, Type) varData in vars)
+        foreach (var n in sceneNodes)
         {
-            string varName = varData.Item1.name.Substring(5); // the scene_var name
-            (Type holdT, (MethodInfo get, MethodInfo set) methods) varStoragerData = PendingConnection.CompStoragers[varData.Item2]; // this tells us what compstorager the scene_var uses
-            var reffedTempStorager = varData.Item1.GetComponent(varStoragerData.Item1);
-
-            // omfg im an NOT setting all this shii up manually
-            // spawn et prefab with ensurement and targ compstorager fetching (made with noodled evts!!!! the tool is helping the tool develop lol)
-            GameObject ensurer = GameObject.Instantiate(VarEnsurer, varEnsurementRoot);
-            ensurer.SetActive(true);
-            ensurer.name = varName.Split('_').Last() + " Ensurer";
-            ensurer.transform.parent = varEnsurementRoot;
-            ensurer.AddComponent<LifeCycleEvtEditorRunner>();
-
-            // give ensurer the targ var comp store name
-            ensurer.transform.GetChild(0).gameObject.name = varName;
-
-            // place the compstorager on the scene_var template
-            Component storger = ensurer.transform.GetChild(0).gameObject.AddComponent(varStoragerData.Item1);
-            // we need to figure the default value for this scene var
-            // crawl down the bowl untill a vars.get_or_init happens
-            bool SearchForDef(SerializedNode curNode)
+            // okay! we need to ensure the scene var exists.
+            Type t; // get the type
             {
-                if (curNode.Book == this && curNode.Name.StartsWith("vars.get_or_init_scene_") && varName.EndsWith(curNode.DataInputs[0].DefaultStringValue))
-                {
-                    // found it!
-                    varStoragerData.methods.set.Invoke(storger, new object[] { curNode.DataInputs[1].GetDefault() });
-                    return true;
-                }
-                else
-                    foreach (var o in curNode.FlowOutputs)
-                        if (o.Target != null && SearchForDef(o.Target.Node))
-                            return true;
-                return false;
+                if (n.Name.StartsWith("vars.set_scene_"))
+                    t = n.DataInputs[1].Type;
+                else if (n.Name.StartsWith("vars.get_"))
+                    t = n.DataOutputs[0].Type;
+                else throw new Exception("Unrecognized scene var node: " + n.Name);
+            }
+            // and get get/set data
+            (Type holderT, (MethodInfo get, MethodInfo set) methods) storData = CookBook.PendingConnection.CompStoragers[t];
+
+            bool isGlobal = n.DataInputs.Any(di => di.Name == "Global" && di.DefaultBoolValue);
+            string varName = n.DataInputs[0].DefaultStringValue;
+            string varGobjName = $"{(isGlobal ? "GLOBAL" : "SCENE")}_{t.GetFriendlyName()}_var_" + varName;
+
+            Component tempStore = bowl.LastGenerated.transform.Find(varGobjName + "/templateVar")?.GetComponent(storData.holderT);
+            if (tempStore.transform.parent.childCount > 1) continue; // already setup!
+            tempStore.gameObject.SetActive(true);
+
+            // scene call setup:
+            var initter = tempStore.transform.parent.transform.StoreComp<LifeCycleEvents>("Init");
+            initter.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
+            initter.gameObject.SetActive(true);
+            var initEvt = initter.EnableEvent.PersistentCallsList;
+
+            int findExisting = initEvt.AddPCall(typeof(GameObject), "Find", typeof(string));
+            initEvt[findExisting].PersistentArguments[0].String = $"{varGobjName}_INSTANTIATED";
+            initEvt.AddDebugLog("tried to find " + $"{varGobjName}");
+            initEvt.AddDebugLog(findExisting);
+
+            var foundHolder = initter.transform.StoreComp<ObjectHolder>("RealVar");
+            int setFound1 = initEvt.AddPCall(typeof(ObjectHolder), "set_HeldValue", foundHolder, typeof(UnityEngine.Object));
+            initEvt[setFound1].PersistentArguments[0].ToRetVal(findExisting, typeof(UnityEngine.Object));
+
+            // is not null?
+            int notExists = initEvt.AddPCall(typeof(object), "Equals", typeof(object), typeof(object));
+            initEvt[notExists].PersistentArguments[0].ToRetVal(findExisting, typeof(UnityEngine.Object));
+            initEvt[notExists].PersistentArguments[1].ToNull(typeof(UnityEngine.Object));
+
+            initEvt.AddDebugLog("checking if the var doesn't exist:");
+            initEvt.AddDebugLog(notExists);
+
+            var varPlacer = initter.gameObject.AddComponent<UltEventHolder>();
+            int trigPlacer = initEvt.AddPCall(typeof(UltEventHolder), "InvokeIf", varPlacer, typeof(bool));
+            initEvt[trigPlacer].PersistentArguments[0].ToRetVal(notExists, typeof(bool));
+
+            // have varPlacer setup the var.
+            var placerEvt = varPlacer.Event.PersistentCallsList;
+
+            placerEvt.AddDebugLog("placer evt started");
+
+            int makeRealVar = placerEvt.AddPCall(typeof(UnityEngine.Object), "Instantiate", typeof(UnityEngine.Object), typeof(Transform));
+            placerEvt[makeRealVar].PersistentArguments[0].Object = tempStore.gameObject;
+            placerEvt[makeRealVar].PersistentArguments[1].ToNull(typeof(Transform));
+
+            int fixName = placerEvt.AddPCall(typeof(UnityEngine.Object), "SetName", typeof(UnityEngine.Object), typeof(string));
+            placerEvt[fixName].PersistentArguments[0].ToRetVal(makeRealVar, typeof(UnityEngine.Object));
+            placerEvt[fixName].PersistentArguments[1].FSetString(varGobjName + "_INSTANTIATED");
+
+            int setFound2 = placerEvt.AddPCall(typeof(ObjectHolder), "set_HeldValue", foundHolder, typeof(UnityEngine.Object));
+            placerEvt[setFound2].PersistentArguments[0].ToRetVal(makeRealVar, typeof(UnityEngine.Object));
+
+            placerEvt.AddDebugLog("made & set the new guy: ");
+            placerEvt.AddDebugLog(makeRealVar);
+
+            if (isGlobal)
+            {
+                int noDie = placerEvt.AddPCall(typeof(UnityEngine.Object), "DontDestroyOnLoad", typeof(UnityEngine.Object));
+                placerEvt[noDie].PersistentArguments[0].ToRetVal(makeRealVar, typeof(UnityEngine.Object));
             }
 
-            // give the ensurer the targ compstorager type
-            ensurer.transform.GetChild(2).GetChild(2).GetComponent<UltEventHolder>().Event.PersistentCallsList[0].PersistentArguments[0].String = varStoragerData.Item1.AssemblyQualifiedName;
-            ensurer.transform.GetChild(2).GetChild(2).GetChild(0).GetComponent<UltEventHolder>().Event.PersistentCallsList[0].PersistentArguments[0].String = varStoragerData.Item1.AssemblyQualifiedName;
-            // god
+            // var is placed, now ultswap
+            int getFound = initEvt.AddPCall(typeof(ObjectHolder), "get_HeldValue", foundHolder);
+            initEvt.AddDebugLog(getFound);
 
-            // okay, now that we've got the targ scene_var_storager in VarEnsurer.retval,
-            // we just need to add some ultevent code to:
-            // 1. Retarget evts that use this scene_var
-            // 2. destroy this VarEnsurer instance
-            // RAHHHHH
+            int realVar = initEvt.AddPCall(typeof(Accessors), nameof(Accessors.GetComponent), typeof(UnityEngine.Object), typeof(string));
+            initEvt[realVar].PersistentArguments[0].ToRetVal(getFound, typeof(UnityEngine.Object));
+            initEvt[realVar].PersistentArguments[1].String = storData.holderT.Name;
+            initEvt.AddDebugLog("found targ: ");
+            initEvt.AddDebugLog(realVar);
 
-            var postEnsurementEvt = ensurer.transform.GetChild(2).GetChild(1).GetComponent<LifeCycleEvents>().EnableEvent;
-            var CompStoragerXRRef = ensurer.transform.GetChild(2).GetChild(4).GetComponent<ObjectStore>();
+            int setFound3 = initEvt.AddPCall(typeof(ObjectHolder), "set_HeldValue", foundHolder, typeof(UnityEngine.Object)); // gotta make RealVar hold the real var
+            initEvt[setFound3].PersistentArguments[0].ToRetVal(realVar, typeof(UnityEngine.Object));
 
-            List<(Component, UltEventBase)> evtsThatUseVar = new();
-            foreach (Component comp in bowl.EventHolder.gameObject.GetComponentsInChildren(typeof(Component), true)) // scan all comps for Ult fields :(
-                foreach (var field in comp.GetType().GetFields(UltEventUtils.AnyAccessBindings))
-                    if (typeof(UltEventBase).IsAssignableFrom(field.FieldType))
-                    {
-                        UltEventBase evt = field.GetValue(comp) as UltEventBase;
-                        if (evt == null || evt.PersistentCallsList == null || !evt.PersistentCallsList.Any(pcall => pcall.Target == reffedTempStorager))
-                            continue;
-                        evtsThatUseVar.Add((comp, evt));
-                    }
+            var fkV = initter.transform.StoreComp<ObjectHolder>("FakeVar");
+            fkV.HeldValue = tempStore;
 
-            // set the tempreffer's targ, to TempRef
-            var tempRefRef = ensurer.transform.GetChild(3).GetComponent<ObjectStore>();
-            MethodInfo toJson = typeof(JsonUtility).GetMethod("ToJson", new Type[] { typeof(object) });
-            MethodInfo regReplace = typeof(System.Text.RegularExpressions.Regex).GetMethod("Replace", new Type[] { typeof(string), typeof(string), typeof(string) });
-            tempRefRef.Obj = reffedTempStorager;
+            // to ultswap, first we need the string ID's of both
+            int realID;
             {
-                // post Ensurement, we'll get TempRef as a SerializedReference
-                var jsoTemper = new PersistentCall(toJson, null);
-                jsoTemper.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = tempRefRef;
-                postEnsurementEvt.PersistentCallsList.Add(jsoTemper);
-                // now cut the pre-ref
-                var prerefCut = new PersistentCall(regReplace, null);
-                prerefCut.PersistentArguments[0].ToRetVal(postEnsurementEvt.PersistentCallsList.Count - 1, typeof(string));
-                prerefCut.PersistentArguments[1].String = "^(.*\"heldValue\":)";   // AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA mid fix break
-                prerefCut.PersistentArguments[2].String = "";
-                postEnsurementEvt.PersistentCallsList.Add(prerefCut);
-                // now cut the post-ref
-                var postrefCut = new PersistentCall(regReplace, null);
-                postrefCut.PersistentArguments[0].ToRetVal(postEnsurementEvt.PersistentCallsList.Count - 1, typeof(string));
-                postrefCut.PersistentArguments[1].String = ",\"m_I(.)*";
-                postrefCut.PersistentArguments[2].String = "";
-                postEnsurementEvt.PersistentCallsList.Add(postrefCut);
-                
+                int mkJson = initEvt.AddPCall(typeof(JsonUtility), "ToJson", typeof(object));
+                initEvt[mkJson].PersistentArguments[0].ToObjVal(foundHolder, typeof(object));
+                int cutStart = initEvt.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                initEvt[cutStart].PersistentArguments[0].ToRetVal(mkJson, typeof(string));
+                initEvt[cutStart].PersistentArguments[1].String = "{\"heldValue\":{";
+                initEvt[cutStart].PersistentArguments[2].String = string.Empty;
+                int cutEnd = initEvt.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                initEvt[cutEnd].PersistentArguments[0].ToRetVal(cutStart, typeof(string));
+                initEvt[cutEnd].PersistentArguments[1].String = "}}";
+                initEvt[cutEnd].PersistentArguments[2].String = string.Empty;
+
+                realID = cutEnd;
+            }
+            initEvt.AddDebugLog("found real id:");
+            initEvt.AddDebugLog(realID);
+            int fakeID;
+            {
+                int mkJson = initEvt.AddPCall(typeof(JsonUtility), "ToJson", typeof(object));
+                initEvt[mkJson].PersistentArguments[0].ToObjVal(fkV, typeof(object));
+                int cutStart = initEvt.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                initEvt[cutStart].PersistentArguments[0].ToRetVal(mkJson, typeof(string));
+                initEvt[cutStart].PersistentArguments[1].String = "{\"heldValue\":{";
+                initEvt[cutStart].PersistentArguments[2].String = string.Empty;
+                int cutEnd = initEvt.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                initEvt[cutEnd].PersistentArguments[0].ToRetVal(cutStart, typeof(string));
+                initEvt[cutEnd].PersistentArguments[1].String = "}}";
+                initEvt[cutEnd].PersistentArguments[2].String = string.Empty;
+
+                fakeID = cutEnd;
+            }
+            initEvt.AddDebugLog("found fake id:");
+            initEvt.AddDebugLog(fakeID);
+
+            foreach (var kvp in mappings)
+            {
+                if (!kvp.Key.PersistentCallsList.Any(p => p.FGetTarget() == tempStore))
+                    continue;
+                int mkJson = initEvt.AddPCall(typeof(JsonUtility), "ToJson", typeof(object));
+                initEvt[mkJson].PersistentArguments[0].ToObjVal(kvp.Value, typeof(object));
+                initEvt.AddDebugLog(mkJson);
+                int swappout = initEvt.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                initEvt[swappout].PersistentArguments[0].ToRetVal(mkJson, typeof(string));
+                initEvt[swappout].PersistentArguments[1].ToRetVal(fakeID, typeof(string));
+                initEvt[swappout].PersistentArguments[2].ToRetVal(realID, typeof(string));
+                initEvt.AddDebugLog(swappout);
+                int overWrite = initEvt.AddPCall(typeof(JsonUtility), "FromJsonOverwrite", typeof(string), typeof(object));
+                initEvt[overWrite].PersistentArguments[0].ToRetVal(swappout, typeof(string));
+                initEvt[overWrite].PersistentArguments[1].ToObjVal(kvp.Value, typeof(object));
             }
 
-            // now, foreach event that refs this var, we'll retarget them from the above SerializedRef to the below SerializedRef
-            //omfg ultevents suck
-            {
-                // jsonify the XRComp that's reffing our ensured targ scene compstorager
-                var jsoTemper = new PersistentCall(toJson, null);
-                //jsoTemper.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = ensurer.transform.GetChild(2).GetChild(3).GetComponent(XRComp);
-                postEnsurementEvt.PersistentCallsList.Add(jsoTemper);
-                // now cut the pre-ref
-                var prerefCut = new PersistentCall(regReplace, null);
-                prerefCut.PersistentArguments[0].ToRetVal(postEnsurementEvt.PersistentCallsList.Count - 1, typeof(string));
-                prerefCut.PersistentArguments[1].String = "^(.*\"m_InteractorSource\":)";
-                prerefCut.PersistentArguments[2].String = "";
-                postEnsurementEvt.PersistentCallsList.Add(prerefCut);
-                // now cut the post-ref
-                var postrefCut = new PersistentCall(regReplace, null);
-                postrefCut.PersistentArguments[0].ToRetVal(postEnsurementEvt.PersistentCallsList.Count - 1, typeof(string));
-                postrefCut.PersistentArguments[1].String = ",\"m_I(.)*";
-                postrefCut.PersistentArguments[2].String = "";
-                postEnsurementEvt.PersistentCallsList.Add(postrefCut);
-            }
-            int tempRefIdx = postEnsurementEvt.PersistentCallsList.Count - 4;
-            int sceneRefIdx = postEnsurementEvt.PersistentCallsList.Count - 1;
+            // ...
 
-            /*var dbg = new PersistentCall(typeof(Debug).GetMethod("Log", new Type[] { typeof(object) }), null);
-            dbg.PersistentArguments[0].ToRetVal(tempRefIdx, typeof(object));
-            postEnsurementEvt.PersistentCallsList.Add(dbg);
-
-            var dbg2 = new PersistentCall(typeof(Debug).GetMethod("Log", new Type[] { typeof(object) }), null);
-            dbg2.PersistentArguments[0].ToRetVal(sceneRefIdx, typeof(object));
-            postEnsurementEvt.PersistentCallsList.Add(dbg2);*/
-
-            foreach (var evt in evtsThatUseVar)
-            {
-                // this event has pcalls where Target=reffedTempStorager
-                // in postEnsurementEvt, we need to toJson evt, RegReplace
-
-                var jsoTemper = new PersistentCall(toJson, null);
-                jsoTemper.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = evt.Item1;
-                postEnsurementEvt.PersistentCallsList.Add(jsoTemper);
-                // replace tempRef with sceneRef
-                var temp2Scene = new PersistentCall(regReplace, null);
-                temp2Scene.PersistentArguments[0].ToRetVal(postEnsurementEvt.PersistentCallsList.Count - 1, typeof(string));
-                temp2Scene.PersistentArguments[1].ToRetVal(tempRefIdx, typeof(string));
-                temp2Scene.PersistentArguments[2].ToRetVal(sceneRefIdx, typeof(string));
-                postEnsurementEvt.PersistentCallsList.Add(temp2Scene);
-                //fromjson overwrite
-                var jsoOver = new PersistentCall(typeof(JsonUtility).GetMethod("FromJsonOverwrite"), null);
-                jsoOver.PersistentArguments[0].ToRetVal(postEnsurementEvt.PersistentCallsList.Count - 1, typeof(string));
-                jsoOver.PersistentArguments[1].FSetType(PersistentArgumentType.Object).Object = evt.Item1;
-                postEnsurementEvt.PersistentCallsList.Add(jsoOver);
-            }
-            // temp is done for; Kill.
-            var tdelCall = new PersistentCall(typeof(UnityEngine.Object).GetMethod("DestroyImmediate", new Type[] { typeof(UnityEngine.Object) }), null);
-            tdelCall.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = reffedTempStorager.gameObject;
-            postEnsurementEvt.PersistentCallsList.Add(tdelCall);
-            // finally, kill off this so it's done
-            var delCall = new PersistentCall(typeof(UnityEngine.Object).GetMethod("DestroyImmediate", new Type[] { typeof(UnityEngine.Object) }), null);
-            delCall.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = ensurer;
-            postEnsurementEvt.PersistentCallsList.Add(delCall);
+            // ultswapping done, die :)
+            int dieCall1 = initEvt.AddPCall(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
+            initEvt[dieCall1].PersistentArguments[0].Object = tempStore.gameObject;
+            int dieCall2 = initEvt.AddPCall(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
+            initEvt[dieCall2].PersistentArguments[0].Object = initter.gameObject;
         }
-        // make entry event enable varEnsurementRoot, causing the ensurers to ensure & die
-        var sact = new PersistentCall(typeof(GameObject).GetMethod("SetActive"), varEnsurementRoot.gameObject);
-        sact.PersistentArguments[0].Bool = true;
-        bowl.Event.PersistentCallsList.Add(sact);
-        bowl.Event.PersistentCallsList.Add(new PersistentCall(typeof(UltEventHolder).GetMethod("Invoke", new Type[] { }), movedEntryEvt));
+
+
+
+        return;
     }
     [SerializeField] GameObject VarEnsurer;
 
@@ -986,9 +880,12 @@ public class CommonsCookBook : CookBook
         try
         {
             if (nodeUI?.Node?.Name?.StartsWith("vars.") ?? false)
-            {
-                nodeUI.DataInputs?.First()?.SetEnabled(false);
-            }
+                foreach (var di in nodeUI?.DataInputs)
+                {
+                    if (di == null) continue;
+                    if (di.name == "name" || di.name == "default/init value")
+                        di.SetEnabled(false);
+                }
 
             var style = nodeUI.Q("node-border").style;
             void SetColor(Color c)

@@ -179,6 +179,10 @@ public static class UltNoodleRuntimeExtensions
         arg.FSetString(t.AssemblyQualifiedName);
         return arg;
     }
+    public static IEnumerable<UltEventBase> CollectCompiledEvts(this SerializedNode sn)
+    {
+         return sn.DataInputs.SelectMany(di => di.AllCompEvts).Concat(sn.DataOutputs.SelectMany(@do => @do.AllCompEvts)).Where(e => e != null);
+    }
     public static T StoreComp<T>(this Transform dataStore, string name = null) where T : Component
     {
         var gobj = new GameObject(name ?? (typeof(T).Name + " store"), typeof(T));
@@ -307,7 +311,7 @@ public static class UltNoodleRuntimeExtensions
 
     public static void ArrayItemSetter1(Array array, int idx, object obj) => array.SetValue(obj, idx);
 
-    public static MethodInfo GetTypeMethod = typeof(Reflectors).GetMethod("GetType", new[] { typeof(string), typeof(bool), typeof(bool) });
+    public static MethodInfo GetTypeMethod = typeof(Reflectors).GetMethod("LegacyGetType", new[] { typeof(string), typeof(bool), typeof(bool) });
     public static int FindOrAddGetTyper<T>(this List<PersistentCall> list) => list.FindOrAddGetTyper(typeof(T));
     public static int FindOrAddGetTyper(this List<PersistentCall> list, Type t)
     {
@@ -449,13 +453,30 @@ public static class UltNoodleRuntimeExtensions
         list[pc].PersistentArguments[1].ToRetVal(declarer, typeof(string));
         return list.Count - 1;
     }
-    public static int AddArraySet(this List<PersistentCall> list, int array, int obj, int idx)
+    public static int AddArraySet(this List<PersistentCall> list, int array, object obj, int idx, UltEventBase evt = null, Transform dataroot = null)
     {
-        var setCall = list.AddPCall(typeof(Accessors), "SetArrayElement", typeof(Array), typeof(int), typeof(object));
-        list[setCall].PersistentArguments[0].ToRetVal(array, typeof(Array));
-        list[setCall].PersistentArguments[1].FSetInt(idx);
-        list[setCall].PersistentArguments[2].ToRetVal(obj, typeof(object));
-        return setCall;
+        switch (obj)
+        {
+            case int i:
+                {
+                    var setCall = list.AddPCall(typeof(Accessors), "SetArrayElement", typeof(Array), typeof(int), typeof(object));
+                    list[setCall].PersistentArguments[0].ToRetVal(array, typeof(Array));
+                    list[setCall].PersistentArguments[1].FSetInt(idx);
+                    list[setCall].PersistentArguments[2].ToRetVal(i, typeof(object));
+                    return setCall;
+                }
+            case NoodleDataInput i:
+                {
+                    var setCall = new PersistentCall(typeof(Accessors).GetMethod("SetArrayElement", UltEventUtils.AnyAccessBindings), null);
+                    setCall.PersistentArguments[0].ToRetVal(array, typeof(Array));
+                    setCall.PersistentArguments[1].FSetInt(idx);
+                    i.QuickCompile(evt, setCall, 2, dataroot);
+                    list.Add(setCall);
+                    return list.Count-1;
+                }
+            default:
+                throw new NotImplementedException();
+        }
     }
     public static void AddArraySet(this List<PersistentCall> list, int array, PersistentArgument @const, int idx)
     {
@@ -495,6 +516,8 @@ public static class UltNoodleRuntimeExtensions
     public static int AddRunMethod(this List<PersistentCall> list, int methodIdx, int objIdx, params object[] @params)
         => list.AddRunDbgMethod(methodIdx, objIdx, false, @params);
     public static int AddRunDbgMethod(this List<PersistentCall> list, int methodIdx, int objIdx, bool debug, object[] @params)
+        => AddRunDbgMethod2(list, methodIdx, objIdx, debug, null, null, @params);
+    public static int AddRunDbgMethod2(this List<PersistentCall> list, int methodIdx, int objIdx, bool debug, UltEventBase theEvt, Transform dr, object[] @params)
     {
         @params ??= new object[0];
         int paramArr = list.CreateArray(typeof(object), @params.Length, @new: true);
@@ -503,7 +526,9 @@ public static class UltNoodleRuntimeExtensions
         {
             var curParam = @params[i];
             if (curParam == null)
-                continue; 
+                continue;
+            else if (curParam is NoodleDataInput ni)
+                list.AddArraySet(paramArr, ni, i, theEvt, dr);
             else if (curParam is int retVal)
                 list.AddArraySet(paramArr, retVal, i);
             else if (curParam is PersistentArgument pa)
@@ -559,94 +584,20 @@ public static class UltNoodleRuntimeExtensions
         list.Add(makeDict);
         return list.Count - 1;
     }
-    public static int AddGetDict(this List<PersistentCall> list)
+    public static List<SerializedNode> GetDescendants(this SerializedNode node, List<SerializedNode> group = null)
     {
-        list.AddDebugLog("getting dictionary (extension)");
-        int dictStoreType = list.FindOrAddGetTyper(CommonsCookBook.dictStoreTypeStr);
-        int dictField = list.AddGetFieldInfo(dictStoreType, CommonsCookBook.dictStoreFieldStr);
-        int gotDict = list.AddRunMethod(GetFieldValue, dictField, @params: new object[1]);
-        list.AddDebugLog("got dict:");
-        list.AddDebugLog(gotDict);
-        return gotDict;
-    }
-    public static int AddEnsureDict(this List<PersistentCall> list, SerializedNode node)
-    {
-        // Because this only needs to run once ever, we can use the properties of lifecycleevents to make it not execute after it does once.
-
-        const string SubroutineName = "subroutine dict init check";
-        var dataRoot = node.Bowl.LastGenerated.transform;
-        var srt = dataRoot.Find(SubroutineName);
-        LifeCycleEvents subRoot;
-
-        if (srt)
+        bool root = group == null;
+        group ??= new();
+        foreach (var fo in node.FlowOutputs)
         {
-            list.AddDebugLog(SubroutineName + " already existed");
-            subRoot = srt.GetChild(0).GetComponent<LifeCycleEvents>();
-        }
-        else
-        {
-            srt = new GameObject(SubroutineName).transform;
-            srt.parent = dataRoot;
-            list.AddDebugLog(SubroutineName + " was generated here");
-            subRoot = srt.StoreComp<LifeCycleEvents>("check");
-            subRoot.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
-            subRoot.EnableEvent = new UltEvent();
-            var evt = subRoot.EnableEvent;
-            evt.EnsurePCallList();
-
-            var subPCalls = evt.PersistentCallsList;
-
-            subPCalls.AddDebugLog("start of ensure dict");
-            int gotDictA = subPCalls.AddGetDict();
-
-            // if null, create dict...
-            var dictCreateEvt = srt.StoreComp<LifeCycleEvents>("init");
+            if (fo.Target != null)
             {
-                dictCreateEvt.EnableEvent = new UltEvent();
-                dictCreateEvt.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
-                dictCreateEvt.EnableEvent.EnsurePCallList();
-                dictCreateEvt.EnableEvent.PersistentCallsList.AddDebugLog("dict was uninitialized, creating");
-
-                // Create Dict
-                int dictStoreType = dictCreateEvt.EnableEvent.PersistentCallsList.FindOrAddGetTyper(CommonsCookBook.dictStoreTypeStr);
-                int dictField = dictCreateEvt.EnableEvent.PersistentCallsList.AddGetFieldInfo(dictStoreType, CommonsCookBook.dictStoreFieldStr);
-                int madeDictIdx = dictCreateEvt.EnableEvent.PersistentCallsList.AddCreateInstance<Dictionary<string, object>>();
-                dictCreateEvt.EnableEvent.PersistentCallsList.AddSetFieldValue(dictField, -1, madeDictIdx); // does -1 work here??
-
-                dictCreateEvt.EnableEvent.PersistentCallsList.AddDebugLog("created dict:");
-                dictCreateEvt.EnableEvent.PersistentCallsList.AddDebugLog(madeDictIdx);
+                group.Add(fo.Target.Node);
+                GetDescendants(fo.Target.Node, group);
             }
-            var formatCall = CookBook.MakeCall<string>("Format", new Type[] { typeof(string), typeof(object) });
-            formatCall.PersistentArguments[0].FSetType(PersistentArgumentType.String);
-            formatCall.PersistentArguments[0].FSetString("{0}");
-            formatCall.PersistentArguments[1].ToRetVal(gotDictA, typeof(object));
-            subPCalls.Add(formatCall);
-
-            var compareCall = CookBook.MakeCall<object>("Equals", new Type[] { typeof(object), typeof(object) });
-            compareCall.PersistentArguments[0].ToRetVal(subPCalls.IndexOf(formatCall), typeof(object));
-            compareCall.PersistentArguments[1].FSetType(PersistentArgumentType.String);
-            compareCall.PersistentArguments[1].FSetString("System.Object");
-            subPCalls.Add(compareCall);
-
-            subPCalls.AddDebugLog("dict is"); subPCalls.AddDebugLog(subPCalls.IndexOf(formatCall));
-            subPCalls.AddDebugLog("result is"); subPCalls.AddDebugLog(subPCalls.IndexOf(compareCall));
-
-            var decideCallA = CookBook.MakeCall<GameObject>("SetActive", dictCreateEvt.gameObject, typeof(bool));
-            decideCallA.PersistentArguments[0].ToRetVal(subPCalls.IndexOf(compareCall), typeof(bool));
-            subPCalls.Add(decideCallA);
-
-            var burnfuseCall = CookBook.MakeCall<GameObject>("SetActive", srt.gameObject, typeof(bool));
-            burnfuseCall.PersistentArguments[0].Bool = false;
-            subPCalls.Add(burnfuseCall);
         }
-
-        // call subroutine and return
-        list.AddDebugLog("to call dict ensurance");
-
-        var invCall = CookBook.MakeCall<GameObject>("SetActive", subRoot.gameObject, typeof(bool));
-        invCall.PersistentArguments[0].Bool = true;
-        list.Add(invCall);
-        return list.Count - 1;
+        if (root) return group.Distinct().ToList();
+        else return null;
     }
 
     public static Dictionary<string, object> TestDict = new Dictionary<string, object>() { { "hi", "hello" } };
