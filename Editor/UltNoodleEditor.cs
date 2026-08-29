@@ -220,6 +220,8 @@ public class UltNoodleEditor : EditorWindow
     {
         if (_collecting) return;
         _collecting = true;
+        System.Diagnostics.Stopwatch st = new System.Diagnostics.Stopwatch();
+        st.Start();
 
         // Creates all NodeDefs, clearing the pre-existing ones
         AllNodeDefs.Clear();
@@ -255,7 +257,8 @@ public class UltNoodleEditor : EditorWindow
                 nodeProgression[b] = 1;
                 if (nodeProgression.Values.All(p => p == 1))
                 {
-                    LoadingText.text = $"All {AllNodeDefs.Count} Nodes Loaded!";
+                    st.Stop();
+                    LoadingText.text = $"All {AllNodeDefs.Count} Nodes Loaded! " + st.Elapsed.TotalSeconds;
                     _collecting = false;
                 }
             }));

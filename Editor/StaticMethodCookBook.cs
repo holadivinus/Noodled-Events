@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using UltEvents;
@@ -11,11 +12,14 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 using static NoodledEvents.CookBook.NodeDef;
+using static SLZ.Marrow.PuppetMasta.Muscle;
 
 
 public class StaticMethodCookBook : CookBook
 {
-    private Dictionary<MethodInfo, NodeDef> MyDefs = new();
+    private Dictionary<MethodBase, NodeDef> MyDefs = new();
+    static ThreadLocal<StringBuilder> st = new(() => new());
+    static ThreadLocal<StringBuilder> dt = new(() => new());
     public override void CollectDefs(Action<IEnumerable<NodeDef>, float> progressCallback, Action completedCallback)
     {
         MyDefs.Clear();
@@ -35,66 +39,82 @@ public class StaticMethodCookBook : CookBook
             cts.Cancel();
         };
 
+         
+
         var p = Task.Run(() => Parallel.ForEach<Type>(UltNoodleEditor.SearchableTypes, options, (t) =>
         {
+            var newDefs = new List<NodeDef>();
+            var searchText = st.Value;
+            var descriptiveText = dt.Value;
             try
             {
-                List<NodeDef> newDefs = new();
-                foreach (var meth in t.GetMethods(UltEventUtils.AnyAccessBindings))
+                newDefs.Clear();
+                void Nodeify(MethodBase meth)
                 {
-                    if (meth.DeclaringType != t) continue;
-                    if (!meth.IsStatic) continue;
+                    if (meth.IsConstructor && typeof(Attribute).IsAssignableFrom(t)) return;
+                    if (meth.DeclaringType != t) return;
 
-                    string searchText = $"static {t.GetFriendlyName()}.{meth.Name}";
-                    string descriptiveText = $"static {meth.ReturnType.GetFriendlyName()} {t.Namespace}.{t.GetFriendlyName()}.{meth.Name}";
+                    searchText.Clear(); descriptiveText.Clear();
+                    searchText.Add("static ", t.GetFriendlyName(), ".", meth.Name);
+                    descriptiveText.Add("static ", meth.GetReturnType().GetFriendlyName(), " ", t.Namespace, ".", t.GetFriendlyName(), ".", meth.Name);
 
                     var parames = meth.GetParameters();
-                    if (parames.Length == 0) descriptiveText += "()";
+                    if (parames.Length == 0) descriptiveText.Add("()");
                     else
                     {
-                        if (meth.GetGenericArguments().Length != 0)
+                        if (!meth.IsConstructor)
                         {
-                            descriptiveText += "<";
-                            searchText += "<";
-                            foreach (var garg in meth.GetGenericArguments())
+                            var gargs = meth.GetGenericArguments();
+                            if (gargs.Length != 0)
                             {
-                                searchText += $"{garg.Name}, ";
-                                descriptiveText += $"{garg.Name}, ";
+                                descriptiveText.Add("<");
+                                searchText.Add("<");
+                                foreach (var garg in gargs)
+                                {
+                                    searchText.Add(garg.Name);
+                                    descriptiveText.Add(garg.Name);
+                                }
+                                descriptiveText.Length -= 2;
+                                searchText.Length -= 2;
+                                searchText.Add(">");
+                                descriptiveText.Add(">");
                             }
-                            descriptiveText = descriptiveText.Substring(0, descriptiveText.Length - 2);
-                            searchText = searchText.Substring(0, searchText.Length - 2);
-                            searchText += ">";
-                            descriptiveText += ">";
                         }
 
-                        descriptiveText += "(";
-                        searchText += "(";
+                        descriptiveText.Add("(");
+                        searchText.Add("(");
                         foreach (var param in parames)
                         {
-                            searchText += $"{param.ParameterType.GetFriendlyName()}, ";
-                            descriptiveText += $"{param.ParameterType.GetFriendlyName()} {param.Name}, ";
+                            searchText.Add(param.ParameterType.GetFriendlyName(), ", ");
+                            descriptiveText.Add(param.ParameterType.GetFriendlyName(), " ", param.Name, ", ");
                         }
-                        descriptiveText = descriptiveText.Substring(0, descriptiveText.Length - 2);
-                        searchText = searchText.Substring(0, searchText.Length - 2);
-                        descriptiveText += ")";
-                        searchText += ")";
+                        descriptiveText.Length -= 2;
+                        searchText.Length -= 2;
+                        descriptiveText.Add(")");
+                        searchText.Add(")");
                     }
 
-                    descriptiveText += $", {t.Assembly.FullName.Split(',')[0]}";
+                    descriptiveText.Add(", ", t.Assembly.FullName.Split(',')[0]);
 
 
-                    var newDef = new NodeDef(this, t.GetFriendlyName() + "." + meth.Name,
+                    var newDef = new NodeDef(this, t.GetFriendlyName() + "." + (meth.IsConstructor ? meth.Name[..] : meth.Name),
                         inputs: () => ObjectMethodCookBook.Method2InputPins(meth),
                         outputs: () => ObjectMethodCookBook.Method2OutputPins(meth),
-                        bookTag: JsonUtility.ToJson(new SerializedMethod() { Method = meth }),
-                        searchTextOverride: searchText,
-                        tooltipOverride: descriptiveText);
+                        bookTag: new SerializedMethod() { Method = meth }.ToJson(),
+                        searchTextOverride: searchText.ToString(),
+                        tooltipOverride: descriptiveText.ToString());
                     newDefs.Add(newDef);
+
                     UltNoodleEditor.MainThread.Enqueue(() => MyDefs.Add(meth, newDef));
                 }
+                foreach (var meth in t.GetMethods((BindingFlags)56))
+                    Nodeify(meth);
+                foreach (var ctor in t.GetConstructors((BindingFlags)52))
+                    Nodeify(ctor);
                 progressCallback.Invoke(newDefs, (++i / (float)UltNoodleEditor.SearchableTypes.Length));
             }
             catch (TypeLoadException) { }
+            catch (Exception ex) { Debug.LogException(ex); throw ex; }
         }));
         p.ContinueWith(t => completedCallback.Invoke());
     }
@@ -139,6 +159,7 @@ public class StaticMethodCookBook : CookBook
             string tName = t.GetFriendlyName();
             PropertyInfo[] props = t.GetProperties(UltEventUtils.AnyAccessBindings).Where(p=> (p.CanRead && p.GetMethod.IsStatic) || (p.CanWrite && p.SetMethod.IsStatic)).ToArray();
             MethodInfo[] meths = t.GetMethods(UltEventUtils.AnyAccessBindings).Where(m => m.IsStatic && !props.Any(p => p.GetMethod == m || p.SetMethod == m)).ToArray();
+            ConstructorInfo[] ctors = t.GetConstructors((BindingFlags)52);
             
             foreach (var method in meths.Distinct())
             {
@@ -165,6 +186,11 @@ public class StaticMethodCookBook : CookBook
                     o.TryAdd(tName + "/Static/Properties/" + setter.SearchItem.text.Replace(".set_", ".").Split('(').First() + "/Set", setter);
                 }
             }
+            foreach (var ctor in ctors)
+            {
+                if (MyDefs.TryGetValue(ctor, out NodeDef nod))
+                    o.TryAdd(tName + "/Constructors/" + ctor.DeclaringType.GetFriendlyName() + ".ctor(" + string.Join(", ", ctor.GetParameters().Select(p => p.ParameterType.GetFriendlyName() + " " + p.Name)) + ")", nod);
+            }
         }
         return o;
     }
@@ -184,7 +210,8 @@ public class StaticMethodCookBook : CookBook
         try
         {
             SerializedMethod meth = JsonUtility.FromJson<SerializedMethod>(nodeUI.Node.BookTag);
-            if (meth.Method.DeclaringType.Namespace.StartsWith("System"))
+            if (!meth.Method.ContainsGenericParameters && !meth.Method.DeclaringType.ContainsGenericParameters)
+            if (meth.Method.DeclaringType?.Namespace?.StartsWith("System") ?? false)
             {
                 if (meth.Method.DeclaringType.Namespace.Contains("Numerics"))
                     SetColor(Color.red * .5f);

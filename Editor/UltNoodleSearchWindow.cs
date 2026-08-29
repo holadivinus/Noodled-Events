@@ -311,9 +311,12 @@ public class UltNoodleSearchWindow : EditorWindow
 
             // Collect first x that match
             int i = 0;
+            int n = 0;
             for (; j < FilteredNodeDefs.Count; j++)
             {
-                CookBook.NodeDef nd = FilteredNodeDefs[j]; 
+                CookBook.NodeDef nd = FilteredNodeDefs[j];
+                if (nd == null) { n++; continue; }
+
                 i++;
                 _searchText.text = "(" + Mathf.RoundToInt(Mathf.Clamp(j * 100 / (float)FilteredNodeDefs.Count, 0, 100)) + "%)";
 
@@ -327,7 +330,9 @@ public class UltNoodleSearchWindow : EditorWindow
                     return;
                 }
 
-                if (BookFilters.ContainsKey(nd.CookBook.GetType()) && !BookFilters[nd.CookBook.GetType()]) continue;
+                bool a = BookFilters.ContainsKey(nd.CookBook.GetType());
+                bool b = !BookFilters[nd.CookBook.GetType()];
+                if (a && b) continue; 
 
                 if (!skipType)
                 {
@@ -352,6 +357,7 @@ public class UltNoodleSearchWindow : EditorWindow
                     _searchedTypes.Add(nd.SearchItem);
                 }
             }
+            if (n != 0) Debug.Log("hit " + n + " null nodedefs");
 
             if (j >= FilteredNodeDefs.Count - 1)
             {

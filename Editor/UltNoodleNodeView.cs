@@ -481,7 +481,6 @@ public class UltNoodleNodeView : Node
                 
                 if (Node.Book is ObjectMethodCookBook || Node.Book is StaticMethodCookBook)
                 {
-
                     SerializedMethod m = JsonUtility.FromJson<SerializedMethod>(Node.BookTag);
                     if (!m.Method.ContainsGenericParameters)
                         return;
@@ -520,26 +519,40 @@ public class UltNoodleNodeView : Node
                                         break;
                                     }
                     // now we must get the final method podsgjjopdjfdsj
-                    MethodInfo finalMeth = null;
-                    foreach (var fm in declaringType.GetMethods((BindingFlags)60))
-                    {
-                        if (fm.Name != m.Method.Name) continue;
-                        if (fm.GetParameters().Length != m.Parameters.Length)
-                            continue;
-
-                        MethodInfo cur = fm;
-                        if (!m.BaseGenericParameters.IsEmpty())
+                    MethodBase finalMeth = null;
+                    if (!m.Method.IsConstructor)
+                        foreach (var fm in declaringType.GetMethods((BindingFlags)60))
                         {
-                            if (fm.GetGenericArguments().Length != m.BaseGenericParameters.Length) continue;
-                            int i = 0;
-                            if (!fm.GetGenericArguments().All(arg => m.BaseGenericParameters[i++].Equals(arg))) continue;
-                            cur = fm.MakeGenericMethod(choices.Skip(typeGens).ToArray());
-                        }
+                            if (fm.Name != m.Method.Name) continue;
+                            if (fm.GetParameters().Length != m.Parameters.Length)
+                                continue;
 
-                        int j = 0;
-                        if (!cur.GetParameters().All(p => p.ParameterType == newParamz[j++].Type)) continue;
-                        finalMeth = cur;
-                        break;
+                            MethodInfo cur = fm;
+                            if (!m.BaseGenericParameters.IsEmpty())
+                            {
+                                if (fm.GetGenericArguments().Length != m.BaseGenericParameters.Length) continue;
+                                int i = 0;
+                                if (!fm.GetGenericArguments().All(arg => m.BaseGenericParameters[i++].Equals(arg))) continue;
+                                cur = fm.MakeGenericMethod(choices.Skip(typeGens).ToArray());
+                            }
+
+                            int j = 0;
+                            if (!cur.GetParameters().All(p => p.ParameterType == newParamz[j++].Type)) continue;
+                            finalMeth = cur;
+                            break;
+                        }
+                    else
+                    {
+                        foreach (var c in declaringType.GetConstructors((BindingFlags)52))
+                        {
+                            if (c.GetParameters().Length != m.Parameters.Length)
+                                continue;
+
+                            int j = 0;
+                            if (!c.GetParameters().All(p => p.ParameterType == newParamz[j++].Type)) continue;
+                            finalMeth = c;
+                            break;
+                        }
                     }
                     if (finalMeth == null) return;
 
@@ -547,9 +560,9 @@ public class UltNoodleNodeView : Node
                     replacement.Position = Node.Position;
                     replacement.AddFlowIn("Exec");
                     replacement.AddFlowOut("Done");
-                    if (finalMeth.ReturnType != typeof(void))
-                        replacement.AddDataOut(finalMeth.ReturnType.Name, finalMeth.ReturnType);
-                    if (!finalMeth.IsStatic)
+                    if (finalMeth.GetRetType() != typeof(void))
+                        replacement.AddDataOut(finalMeth.GetRetType().Name, finalMeth.GetRetType());
+                    if (finalMeth.NeedsInstance())
                         replacement.AddDataIn(finalMeth.DeclaringType.GetFriendlyName(), finalMeth.DeclaringType);
                     foreach (var p in finalMeth.GetParameters())
                         replacement.AddDataIn(p.Name, p.ParameterType);

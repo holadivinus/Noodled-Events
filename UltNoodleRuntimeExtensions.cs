@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Data;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text;
 using UltEvents;
 using UnityEngine;
 
@@ -76,6 +78,63 @@ public static class UltNoodleRuntimeExtensions
     }
     public static int FGetInt(this PersistentArgument arg)
         => (int)s_PersistentArgumentIntGetSet.GetValue(arg);
+
+    public static Type[] ToTypeArray(this SerializedType[] types)
+    {
+        Type[] o = new Type[types.Length];
+        for (int i = 0; i < types.Length; i++)
+            o[i] = types[i].Type;
+        return o;
+    }
+    public static SerializedType[] ToSerializedTypeArray(this Type[] types)
+    {
+        SerializedType[] o = new SerializedType[types.Length];
+        for (int i = 0; i < types.Length; i++)
+            o[i] = types[i];
+        return o;
+    }
+    public static Type[] ToTypeArray(this ParameterInfo[] types)
+    {
+        Type[] o = new Type[types.Length];
+        for (int i = 0; i < types.Length; i++)
+            o[i] = types[i].ParameterType;
+        return o;
+    }
+    public static void ToJson(this SerializedType[] arr, StringBuilder sb)
+    {
+        sb.Add("[");
+        if (arr != null)
+            for (int i = 0; i < arr.Length; i++)
+            {
+                bool last = i == arr.Length - 1;
+                arr[i].ToJson(sb);
+                if (!last) sb.Add(",");
+            }
+        sb.Add("]");
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Add(this StringBuilder sb, string a) => sb.Append(a);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Add(this StringBuilder sb, string a, string b) { sb.Append(a); sb.Append(b); }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Add(this StringBuilder sb, string a, string b, string c) { sb.Append(a); sb.Append(b); sb.Append(c); }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Add(this StringBuilder sb, string a, string b, string c, string d) { sb.Append(a); sb.Append(b); sb.Append(c); sb.Append(d); }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Add(this StringBuilder sb, string a, string b, string c, string d, string e) { sb.Append(a); sb.Append(b); sb.Append(c); sb.Append(d); sb.Append(e); }
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static void Add(this StringBuilder sb, string a, string b, string c, string d, string e, string f) { sb.Append(a); sb.Append(b); sb.Append(c); sb.Append(d); sb.Append(e); sb.Append(f); }
+    public static void Add(this StringBuilder sb, string a, string b, string c, string d, string e, string f, string g) { sb.Append(a); sb.Append(b); sb.Append(c); sb.Append(d); sb.Append(e); sb.Append(f); sb.Append(g); }
+    public static void Add(this StringBuilder sb, string a, string b, string c, string d, string e, string f, string g, string h) { sb.Append(a); sb.Append(b); sb.Append(c); sb.Append(d); sb.Append(e); sb.Append(f); sb.Append(g); sb.Append(h); }
+    public static SerializedType[] ToSerializedTypeArray(this ParameterInfo[] types)
+    {
+        SerializedType[] o = new SerializedType[types.Length];
+        for (int i = 0; i < types.Length; i++)
+            o[i] = types[i].ParameterType;
+        return o;
+    }
+    public static bool NeedsInstance(this MethodBase m) => !m.IsConstructor && !m.IsStatic;
 
     public static void SafeInsert(this List<PersistentCall> list, int idx, PersistentCall call)
     {

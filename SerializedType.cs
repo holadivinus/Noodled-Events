@@ -1,5 +1,6 @@
 ﻿#if UNITY_EDITOR
 using System;
+using System.Text;
 using UnityEngine;
 
 namespace NoodledEvents
@@ -61,6 +62,9 @@ namespace NoodledEvents
 
         public static implicit operator Type(SerializedType st) => st.Type;
         public static implicit operator SerializedType(Type t) => new SerializedType(t);
+
+        public void ToJson(StringBuilder sb) => sb.Add("{\"", nameof(_assemblyTypeName), "\":\"", _assemblyTypeName, "\"}");
+        
     }
 }
 #endif

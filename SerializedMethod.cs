@@ -2,6 +2,8 @@
 using System;
 using System.Linq;
 using System.Reflection;
+using System.Text;
+using System.Xml;
 using UltEvents;
 using UnityEngine;
 
@@ -10,6 +12,7 @@ namespace NoodledEvents
     [Serializable]
     public class SerializedMethod
     {
+
         public SerializedMethod() { }
         public SerializedMethod(MethodBase m) => Method = m;
         public MethodBase Method 
@@ -24,9 +27,15 @@ namespace NoodledEvents
                 {
                     string[] bits = _assemblyMethodName.Split('.');
                     string typeStr = string.Join('.', bits[..^1]);
-                    string name = bits[bits.Length-1];
+                    string name = bits[bits.Length - 1];
                     DeclaringType = Type.GetType(typeStr);
                     _assemblyMethodName = name;
+                }
+
+                if (_assemblyMethodName == "ctor")
+                {
+                    m = DeclaringType.Type.GetConstructor((BindingFlags)52, null, Parameters.ToTypeArray(), null);
+                    return m;
                 }
 
                 foreach (var pm in DeclaringType.Type.GetMethods((BindingFlags)60))
@@ -43,10 +52,10 @@ namespace NoodledEvents
                     }
                     MethodInfo cur;
                     if (!GenericParameters.IsEmpty())
-                        cur = pm.MakeGenericMethod(GenericParameters.Select(t => t.Type).ToArray());
+                        cur = pm.MakeGenericMethod(GenericParameters.ToTypeArray());
                     else cur = pm;
 
-                    
+
 
 
                     int j = 0;
@@ -56,16 +65,17 @@ namespace NoodledEvents
                     m = cur;
                     return m;
                 }
+                Debug.LogError("Couldn't find method: " + DeclaringType.Type.Name + "." + _assemblyMethodName);
                 return null; // piss
             }
             set
             {
                 m = value;
                 DeclaringType = m.DeclaringType;
-                _assemblyMethodName = m.Name;
-                Parameters = m.GetParameters().Select(p => new SerializedType(p.ParameterType)).ToArray();
+                _assemblyMethodName = m.IsConstructor ? "ctor" : m.Name;
+                Parameters = m.GetParameters().ToSerializedTypeArray();
 
-                if (m.GetGenericArguments().Length == 0)
+                if (m.IsConstructor || m.GetGenericArguments().Length == 0)
                 {
                     BaseGenericParameters = null;
                     GenericParameters = null;
@@ -73,9 +83,9 @@ namespace NoodledEvents
                 else
                 {
                     MethodInfo rm = (MethodInfo)m;
-                    BaseGenericParameters = rm.GetGenericMethodDefinition().GetGenericArguments().Select(t => new SerializedType(t)).ToArray();
+                    BaseGenericParameters = rm.GetGenericMethodDefinition().GetGenericArguments().ToSerializedTypeArray();
                     if (rm.IsConstructedGenericMethod)
-                        GenericParameters = rm.GetGenericArguments().Select(t => new SerializedType(t)).ToArray();
+                        GenericParameters = rm.GetGenericArguments().ToSerializedTypeArray();
                     else GenericParameters = null;
                 }
             }
@@ -88,6 +98,28 @@ namespace NoodledEvents
         [SerializeField] public SerializedType[] BaseGenericParameters;
         [SerializeField] public SerializedType[] GenericParameters;
         [SerializeField] public SerializedType[] Parameters;
+
+
+        [ThreadStatic] static StringBuilder jsonBuilder;
+        public string ToJson()
+        {
+            return JsonUtility.ToJson(this);
+
+            jsonBuilder ??= new(); jsonBuilder.Clear();
+
+            jsonBuilder.Add("{\"", nameof(DeclaringType), "\":"); DeclaringType.ToJson(jsonBuilder);
+            
+            jsonBuilder.Add(",\"", nameof(_assemblyMethodName), "\":\"", _assemblyMethodName, "\"");
+
+            jsonBuilder.Add(",\"", nameof(BaseGenericParameters), "\":"); BaseGenericParameters.ToJson(jsonBuilder);
+            jsonBuilder.Add(",\"", nameof(GenericParameters), "\":"); GenericParameters.ToJson(jsonBuilder);
+            jsonBuilder.Add(",\"", nameof(Parameters), "\":"); Parameters.ToJson(jsonBuilder);
+
+
+            jsonBuilder.Add("}");
+
+            return jsonBuilder.ToString();
+        }
     }
 }
 #endif

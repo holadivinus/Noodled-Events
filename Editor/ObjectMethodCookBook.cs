@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using UltEvents;
@@ -22,6 +23,9 @@ public class ObjectMethodCookBook : CookBook
     private static ObjectMethodCookBook _i;
 
     private Dictionary<MethodInfo, NodeDef> MyDefs = new();
+
+    static ThreadLocal<StringBuilder> st = new(() => new());
+    static ThreadLocal<StringBuilder> dt = new(() => new());
     public override void CollectDefs(Action<IEnumerable<NodeDef>, float> progressCallback, Action completedCallback)
     {
         MyDefs.Clear();
@@ -46,58 +50,62 @@ public class ObjectMethodCookBook : CookBook
 
         var p = Task.Run(() => Parallel.ForEach<Type>(UltNoodleEditor.SearchableTypes, options,(t) =>
         {
+            var newNodes = new List<NodeDef>(); 
+            var searchText = st.Value; 
+            var descriptiveText = dt.Value;
             try
             {
-                List<NodeDef> newNodes = new();
-
-                foreach (var meth in t.GetMethods(UltEventUtils.AnyAccessBindings))
+                newNodes.Clear();
+                foreach (var meth in t.GetMethods((BindingFlags)52))
                 {
-                    if (meth.DeclaringType != t || meth.IsStatic) continue;
-                    
-                    string searchText = t.GetFriendlyName() + "." + meth.Name;
-                    string descriptiveText = $"{t.Namespace}.{t.GetFriendlyName()}.{meth.Name}";
+                    if (meth.DeclaringType != t || !meth.NeedsInstance()) continue;
+
+                    searchText.Clear();
+                    searchText.Add(t.GetFriendlyName(), ".", meth.Name);
+                    descriptiveText.Clear();
+                    descriptiveText.Add(t.Namespace, ".", t.GetFriendlyName(), ".", meth.Name);
 
                     var parames = meth.GetParameters();
-                    if (parames.Length == 0) { descriptiveText += "()"; searchText += "()"; }
+                    if (parames.Length == 0) { descriptiveText.Add("()"); searchText.Add("()"); }
                     else
                     {
                         if (meth.GetGenericArguments().Length != 0)
                         {
-                            descriptiveText += "<";
-                            searchText += "<";
+                            descriptiveText.Add("<");
+                            searchText.Add("<");
                             foreach (var garg in meth.GetGenericArguments())
                             {
-                                searchText += $"{garg.Name}, ";
-                                descriptiveText += $"{garg.Name}, ";
+                                searchText.Add(garg.Name, ", ");
+                                descriptiveText.Add(garg.Name, ", ");
                             }
-                            descriptiveText = descriptiveText.Substring(0, descriptiveText.Length - 2);
-                            searchText = searchText.Substring(0, searchText.Length - 2);
-                            searchText += ">";
-                            descriptiveText += ">";
+                            descriptiveText.Length -= 2;
+                            searchText.Length -= 2;
+                            searchText.Add(">");
+                            descriptiveText.Add(">");
                         }
 
-                        descriptiveText += "(";
-                        searchText += "(";
+                        descriptiveText.Add("(");
+                        searchText.Add("(");
                         foreach (var param in parames)
                         {
-                            searchText += $"{param.ParameterType.GetFriendlyName()}, ";
-                            descriptiveText += $"{param.ParameterType.GetFriendlyName()} {param.Name}, ";
+                            searchText.Add(param.ParameterType.GetFriendlyName(), ", ");
+                            descriptiveText.Add(param.ParameterType.GetFriendlyName(), " ", param.Name, ", ");
                         }
-                        descriptiveText = descriptiveText.Substring(0, descriptiveText.Length - 2);
-                        searchText = searchText.Substring(0, searchText.Length - 2);
-                        descriptiveText += ")";
-                        searchText += ")";
+                        descriptiveText.Length -= 2;
+                        searchText.Length -= 2;
+                        descriptiveText.Add(")");
+                        searchText.Add(")");
                     }
-                    descriptiveText = $"{meth.ReturnType.GetFriendlyName()} {descriptiveText}";
-                    descriptiveText += $", {t.Assembly.FullName.Split(',')[0]}";
+                    descriptiveText.Add(", ", t.Assembly.FullName.Split(',')[0]);
 
                     var newDef = new NodeDef(this, t.GetFriendlyName() + "." + meth.Name,
                         inputs: () => Method2InputPins(meth),
                         outputs: () => Method2OutputPins(meth),
-                        bookTag: JsonUtility.ToJson(new SerializedMethod() { Method = meth }),
-                        searchTextOverride: searchText,
-                        tooltipOverride: descriptiveText);
+                        bookTag: new SerializedMethod() { Method = meth }.ToJson(),
+                        searchTextOverride: searchText.ToString(),
+                        tooltipOverride: descriptiveText.ToString());
                     newNodes.Add(newDef);
+
 
                     UltNoodleEditor.MainThread.Enqueue(() => MyDefs.Add(meth, newDef));
 
@@ -129,12 +137,12 @@ public class ObjectMethodCookBook : CookBook
 
         p.ContinueWith(t => completedCallback.Invoke());
     }
-    public static Pin[] Method2InputPins(MethodInfo meth)
+    public static Pin[] Method2InputPins(MethodBase meth)
     {
         if (meth.ContainsGenericParameters) // shoot
         {
             Type[] targs = meth.DeclaringType.GetGenericArguments();
-            Type[] margs = meth.GetGenericArguments();
+            Type[] margs = !meth.IsConstructor ? meth.GetGenericArguments() : Array.Empty<Type>();
             Pin[] genPins = new Pin[targs.Length + margs.Length];
             for (int i = 0; i < targs.Length; i++)
                 genPins[i] = new Pin(targs[i].Name, typeof(Type), true);
@@ -145,19 +153,19 @@ public class ObjectMethodCookBook : CookBook
 
         string execPinMsg = NeedsReflection(meth) ? "Reflection Exec" : "Exec";
         var @params = meth.GetParameters();
-        if (@params == null || @params.Length == 0) 
-            return meth.IsStatic ? new Pin[] { new Pin(execPinMsg) } : new Pin[] { new NodeDef.Pin(execPinMsg), new Pin(meth.DeclaringType.GetFriendlyName(), meth.DeclaringType) };
+        if (@params == null || @params.Length == 0)
+            return meth.NeedsInstance() ? new Pin[] { new NodeDef.Pin(execPinMsg), new Pin(meth.DeclaringType.GetFriendlyName(), meth.DeclaringType) } : new Pin[] { new Pin(execPinMsg) };
 
-        int pinCount = (meth.IsStatic ? 0 : 1) + meth.GetParameters().Length + 1;
+        int pinCount = (meth.NeedsInstance() ? 1 : 0) + meth.GetParameters().Length + 1;
         Pin[] o = new Pin[pinCount];
         int c = 0;
         o[c++] = new Pin(execPinMsg);
-        if (!meth.IsStatic) o[c++] = new Pin(meth.DeclaringType.GetFriendlyName(), meth.DeclaringType);
+        if (meth.NeedsInstance()) o[c++] = new Pin(meth.DeclaringType.GetFriendlyName(), meth.DeclaringType);
         foreach (var p in meth.GetParameters())
             o[c++] = new Pin(p.Name, p.ParameterType.IsByRef ? p.ParameterType.GetElementType() : p.ParameterType);
         return o;
     }
-    public static Pin[] Method2OutputPins(MethodInfo meth)
+    public static Pin[] Method2OutputPins(MethodBase meth)
     {
         if (meth.ContainsGenericParameters)
             return Array.Empty<Pin>();
@@ -179,9 +187,10 @@ public class ObjectMethodCookBook : CookBook
     }
 
     private static bool NeedsReflection(MethodBase meth)
-        => meth.DeclaringType.IsConstructedGenericType
+        => !meth.IsConstructor
+          &&(meth.DeclaringType.IsConstructedGenericType
           || meth.IsConstructedGenericMethod
-          || meth.GetParameters().Any(p => p.IsOut || p.ParameterType.IsByRef);
+          || meth.GetParameters().Any(p => p.IsOut || p.ParameterType.IsByRef));
     
           
     public override void CompileNode(UltEventBase evt, SerializedNode node, Transform dataRoot)
@@ -460,16 +469,13 @@ public class ObjectMethodCookBook : CookBook
         SerializedMethod meth = JsonUtility.FromJson<SerializedMethod>(node.BookTag);
 
         // die if attempting to compile a node with const null for instance targ
-        if (!meth.Method.IsStatic)
-        {
+        if (meth.Method.NeedsInstance())
             if (node.DataInputs[0].Source == null && !node.DataInputs[0].HasConstUObjInput() && node.DataInputs[0].Type != typeof(Type))
-            {
                 throw new Exception("Attempted to compile instance node with no instance specified!");
-            }
-        }
 
-        bool shouldUltSwap = (EditorPrefs.GetBool("InlineUltswaps") && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && !meth.Method.IsStatic && node.DataInputs[0].Source != null);
-        bool isReflectionRetVal = !meth.Method.IsStatic && (!typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) || node.DataInputs[0].Source != null);
+
+        bool shouldUltSwap = (EditorPrefs.GetBool("InlineUltswaps") && typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) && meth.Method.NeedsInstance() && node.DataInputs[0].Source != null);
+        bool isReflectionRetVal = meth.Method.NeedsInstance() && (!typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType) || node.DataInputs[0].Source != null);
 
         #region Reflection Based Method
         if (!shouldUltSwap && (NeedsReflection(meth.Method) || isReflectionRetVal))
@@ -513,7 +519,7 @@ public class ObjectMethodCookBook : CookBook
             // gotta fill this, hopefully cam says yes
             // vvvvvvvvvvvvvvvvv fill ParamArray vvvvvvvvvvvvvvv
 
-            var paramz = node.DataInputs.Skip(meth.Method.IsStatic ? 0 : 1);
+            var paramz = node.DataInputs.Skip(meth.Method.NeedsInstance() ? 1 : 0);
             int i = 0;  
             foreach (var p in paramz)
             {
@@ -540,7 +546,7 @@ public class ObjectMethodCookBook : CookBook
 
             var finInvok = new PersistentCall(typeof(Reflectors).GetMethod("Invoke", (BindingFlags)60, null, new Type[] { typeof(MethodInfo), typeof(object), typeof(object[]) }, null), null);
             finInvok.PersistentArguments[0].ToRetVal(methGet, typeof(MethodInfo));
-            if (meth.Method.IsStatic)
+            if (!meth.Method.NeedsInstance())
                 finInvok.PersistentArguments[1].ToNull(typeof(object));
             else node.DataInputs[0].QuickCompile(evt, finInvok, 1, dataRoot);
             finInvok.PersistentArguments[2].ToRetVal(paramArr, typeof(object[]));
@@ -560,10 +566,10 @@ public class ObjectMethodCookBook : CookBook
         #region PCall Based Method
         // make my PCall    
         PersistentCall myCall = new PersistentCall();
-        myCall.SetMethod(meth.Method, node.DataInputs[0].DefaultObject);
+        myCall.SetMethod(meth.Method, node.DataInputs.FirstOrDefault()?.DefaultObject);
         if (node.DataInputs.Length > 0)
         {
-            myCall.FSetArguments(new PersistentArgument[node.DataInputs.Length - (meth.Method.IsStatic ? 0 : 1)]);
+            myCall.FSetArguments(new PersistentArgument[node.DataInputs.Length - (meth.Method.NeedsInstance() ? 1 : 0)]);
             for (int i = 0; i < myCall.PersistentArguments.Length; i++)
                 myCall.PersistentArguments[i] = new();
         }
@@ -572,7 +578,8 @@ public class ObjectMethodCookBook : CookBook
         UltEventBase pre = evt;
 
         // if the source varies
-        if (!node.DataInputs[0].HasConstUObjInput() && !meth.Method.IsStatic) // Okay, for Ult-Swap-Caching: uhhh
+        bool instanceInputVaries = meth.Method.NeedsInstance() && !node.DataInputs[0].HasConstUObjInput();
+        if (instanceInputVaries) // Okay, for Ult-Swap-Caching: uhhh
         {                                      // if the source node is an ult-swap head, we ref a template object (lets just use the src evt)
             // we need to json
             // make event for jsonning
@@ -583,7 +590,7 @@ public class ObjectMethodCookBook : CookBook
             evt = varyEvt.Event; // move stuff to the targevt
             myCall.FSetTarget(null);
         }
-        else if (node.DataInputs[0].TrueSource?.Node.BookTag == "UltSwap-Head")
+        else if (node.DataInputs.FirstOrDefault()?.TrueSource?.Node.BookTag == "UltSwap-Head")
         {
             myCall.FSetTarget(node.DataInputs[0].TrueSource.Node.Bowl.EventHolder);
         }
@@ -594,17 +601,17 @@ public class ObjectMethodCookBook : CookBook
         for (int j = 0; j < node.DataInputs.Length; j++)
         {
             // first data-in is allways the targ obj;
-            if (!meth.Method.IsStatic && j == 0) continue;
+            if (meth.Method.NeedsInstance() && j == 0) continue;
 
             NoodleDataInput @in = node.DataInputs[j];
 
-            @in.QuickCompile(meth.Method, evt, myCall, j - (meth.Method.IsStatic ? 0 : 1), dataRoot);
+            @in.QuickCompile(meth.Method, evt, myCall, j - (meth.Method.NeedsInstance() ? 1 : 0), dataRoot);
         }
 
         evt.PersistentCallsList.Add(myCall);
 
         // embedded ultswapping, hella old
-        if (!node.DataInputs[0].HasConstUObjInput() && myCall.Target == null && !meth.Method.IsStatic)
+        if (instanceInputVaries && myCall.Target == null)
         {
             // if evt had data output, get data
             Component retValStore = null;
