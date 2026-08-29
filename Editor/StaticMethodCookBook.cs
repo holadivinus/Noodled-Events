@@ -52,7 +52,7 @@ public class StaticMethodCookBook : CookBook
                 void Nodeify(MethodBase meth)
                 {
                     if (meth.IsConstructor && typeof(Attribute).IsAssignableFrom(t)) return;
-                    if (meth.DeclaringType != t) return;
+                    if (meth.DeclaringType != t && !meth.DeclaringType.IsConstructedGenericType) return;
 
                     searchText.Clear(); descriptiveText.Clear();
                     searchText.Add("static ", t.GetFriendlyName(), ".", meth.Name);

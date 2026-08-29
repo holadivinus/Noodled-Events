@@ -3,6 +3,7 @@ using Newtonsoft.Json;
 using NoodledEvents;
 using SLZ.Marrow.Warehouse;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -22,7 +23,7 @@ public class ObjectMethodCookBook : CookBook
     public static ObjectMethodCookBook Instance => _i ??= UltNoodleEditor.AllBooks.FirstOrDefault(b => b.GetType() == typeof(ObjectMethodCookBook)) as ObjectMethodCookBook;
     private static ObjectMethodCookBook _i;
 
-    private Dictionary<MethodInfo, NodeDef> MyDefs = new();
+    private ConcurrentDictionary<string, NodeDef> MyDefs = new();
 
     static ThreadLocal<StringBuilder> st = new(() => new());
     static ThreadLocal<StringBuilder> dt = new(() => new());
@@ -58,8 +59,9 @@ public class ObjectMethodCookBook : CookBook
                 newNodes.Clear();
                 foreach (var meth in t.GetMethods((BindingFlags)52))
                 {
-                    if (meth.DeclaringType != t || !meth.NeedsInstance()) continue;
-
+                    if ((meth.DeclaringType != t && !meth.DeclaringType.IsConstructedGenericType) || !meth.NeedsInstance()) continue;
+                    string json = new SerializedMethod() { Method = meth }.ToJson();
+                    if (MyDefs.ContainsKey(json)) continue;
                     searchText.Clear();
                     searchText.Add(t.GetFriendlyName(), ".", meth.Name);
                     descriptiveText.Clear();
@@ -101,14 +103,12 @@ public class ObjectMethodCookBook : CookBook
                     var newDef = new NodeDef(this, t.GetFriendlyName() + "." + meth.Name,
                         inputs: () => Method2InputPins(meth),
                         outputs: () => Method2OutputPins(meth),
-                        bookTag: new SerializedMethod() { Method = meth }.ToJson(),
+                        bookTag: json,
                         searchTextOverride: searchText.ToString(),
                         tooltipOverride: descriptiveText.ToString());
                     newNodes.Add(newDef);
 
-
-                    UltNoodleEditor.MainThread.Enqueue(() => MyDefs.Add(meth, newDef));
-
+                    MyDefs.TryAdd(newDef.BookTag, newDef);
                 }
                 progressCallback.Invoke(newNodes, (++i / (float)UltNoodleEditor.SearchableTypes.Length));
             }
@@ -201,7 +201,7 @@ public class ObjectMethodCookBook : CookBook
         #region Ultswap Stuff
         if (!node.BookTag.StartsWith('{')) // UltSwap stuff
         {
-            (Type, PropertyInfo) BLXRData = PendingConnection.CompStoragers[typeof(UnityEngine.Object)];
+            (Type storT, (MethodInfo get, MethodInfo set) methods) Storz = PendingConnection.CompStoragers[typeof(UnityEngine.Object)];
             switch (node.BookTag)
             {
                 case "UltSwap-Head":
@@ -229,8 +229,8 @@ public class ObjectMethodCookBook : CookBook
                         var postCache = postCacheB.StoreComp<LifeCycleEvents>("PostCache");
                         postCache.gameObject.SetActive(true);
                         postCache.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
-                        var BLXRStorager = swapRoot.StoreComp(BLXRData.Item1, "Obj Storage");
-                        BLXRData.Item2.SetMethod.Invoke(BLXRStorager, new[] { node.Bowl.EventHolder });
+                        var BLXRStorager = swapRoot.StoreComp(Storz.Item1, "Obj Storage");
+                        Storz.methods.set.Invoke(BLXRStorager, new[] { node.Bowl.EventHolder });
 
                         // activate OnCache
                         var pcal1 = new PersistentCall(SetActive, onCache.gameObject);
@@ -254,7 +254,7 @@ public class ObjectMethodCookBook : CookBook
                         // Compile PostCache, having the Cache Output being BLXR Getter
                         node.DataOutputs[0].CompEvt = postCache.EnableEvent;
                         postCache.EnableEvent.FSetPCalls(new List<PersistentCall>());
-                        postCache.EnableEvent.PersistentCallsList.Add(node.DataOutputs[0].CompCall = new PersistentCall(BLXRData.Item2.GetMethod, BLXRStorager));
+                        postCache.EnableEvent.PersistentCallsList.Add(node.DataOutputs[0].CompCall = new PersistentCall(Storz.methods.get, BLXRStorager));
 
                         var postCacheNode = node.FlowOutputs[1].Target?.Node;
                         if (postCacheNode != null)
@@ -281,10 +281,10 @@ public class ObjectMethodCookBook : CookBook
                             p = p.parent;
                         if (p == null) return; // user error lol
 
-                        var BLXRComp = p.parent.GetChild(2).GetComponent(BLXRData.Item1);
+                        var BLXRComp = p.parent.GetChild(2).GetComponent(Storz.Item1);
 
                         // if a PCall has this as its source, it needs to be retargetted.
-                        UnityEngine.Object SourceMarker = (UnityEngine.Object)BLXRData.Item2.GetMethod.Invoke(BLXRComp, null);
+                        UnityEngine.Object SourceMarker = (UnityEngine.Object)Storz.methods.get.Invoke(BLXRComp, null);
 
 
                         // ToJson the BLXRComp, and get the ID string to replace on the target events.
@@ -297,7 +297,7 @@ public class ObjectMethodCookBook : CookBook
                         cutStart.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
                         cutStart.FSetArguments(
                             new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("^(.*\"m_InteractorSource\":)"),
+                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("^(.*\"m_HeldValue\":)"),
                             new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
                             );
                         evt.PersistentCallsList.Add(cutStart);
@@ -312,7 +312,7 @@ public class ObjectMethodCookBook : CookBook
                             );
                         evt.PersistentCallsList.Add(cutEnd); // Alr, this call's retval is the "to be replaced" ID!
 
-                        var blxrChange = new PersistentCall(BLXRData.Item2.SetMethod, BLXRComp);
+                        var blxrChange = new PersistentCall(Storz.methods.set, BLXRComp);
                         if (node.DataInputs[0].Source != null)
                             new PendingConnection(node.DataInputs[0].Source, evt, blxrChange, 0).Connect(dataRoot);
                         else blxrChange.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = node.DataInputs[0].DefaultObject;
@@ -328,7 +328,7 @@ public class ObjectMethodCookBook : CookBook
                         cutStart2.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
                         cutStart2.FSetArguments(
                             new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("^(.*\"m_InteractorSource\":)"),
+                            new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("^(.*\"m_HeldValue\":)"),
                             new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
                             );
                         evt.PersistentCallsList.Add(cutStart2);
@@ -623,145 +623,6 @@ public class ObjectMethodCookBook : CookBook
 
         evt.PersistentCallsList.Add(myCall);
 
-        // embedded ultswapping, hella old
-        if (instanceInputVaries && myCall.Target == null)
-        {
-            // if evt had data output, get data
-            Component retValStore = null;
-            PropertyInfo retValProp = null;
-            if (node.DataOutputs.Length > 0)
-            {
-                foreach (var kvp in PendingConnection.CompStoragers)
-                {
-                    if (node.DataOutputs[0].Type.Type.IsSubclassOf(kvp.Key) || node.DataOutputs[0].Type.Type == kvp.Key)
-                    {
-                        // add pcal saving the value
-                        retValStore = dataRoot.StoreComp(kvp.Value.Item1, "retval");
-                        retValProp = kvp.Value.Item2;
-                        var savr = new PersistentCall(kvp.Value.Item2.SetMethod, retValStore);
-                        savr.PersistentArguments[0].ToRetVal(evt.PersistentCallsList.Count - 1, node.DataOutputs[0].Type);
-                        evt.PersistentCallsList.Add(savr);
-                        break;
-                    }
-                }
-            }
-
-            // swap back to reality
-            evt = pre;
-
-            // add pcalls to get the varying ID, insert it between the a & b json bits, deserialize into evt, run evt
-
-            // to get the varying ID, we need to find a comp that has a get/set property of the target
-            // found XRInteractorAffordanceStateProvider.interactorSource
-
-            var idC = dataRoot.StoreComp(GetExtType("XRInteractorAffordanceStateProvider", XRAssembly));
-            var setr = new PersistentCall(idC.GetType().GetMethod("set_interactorSource", UltEventUtils.AnyAccessBindings), idC);
-            new PendingConnection(node.DataInputs[0].Source, evt, setr, 0).Connect(dataRoot);
-            evt.PersistentCallsList.Add(setr);
-            var serer = new PersistentCall(typeof(JsonUtility).GetMethod("ToJson", new[] { typeof(object) }), null);
-            serer.PersistentArguments[0].FSetType(PersistentArgumentType.Object);
-            serer.PersistentArguments[0].Object = idC;
-            evt.PersistentCallsList.Add(serer);
-
-            // we now have a string with the varying ID in it; extract it.
-            var cutStart = new PersistentCall();
-            cutStart.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-            cutStart.FSetArguments(
-                new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("^(.*\"m_InteractorSource\":)"),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
-                );
-            evt.PersistentCallsList.Add(cutStart);
-
-            var cutEnd = new PersistentCall();
-            cutEnd.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-            cutEnd.FSetArguments(
-                new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString(",\"m_I(.)*"),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
-                );
-            evt.PersistentCallsList.Add(cutEnd);
-
-            // at this point, the target serialized refference is the return val of "cutEnd"
-            // we're gonna store a "template" version of the retarg evt, then we'll ToJson, insert serilized_ref, FromJson, invoke, (retval fetch?)
-            var templateEvt = Instantiate(varyEvt.gameObject);
-            templateEvt.name = "templateEvt";
-            templateEvt.transform.parent = varyEvt.transform;
-
-            var tmplSerz = new PersistentCall(typeof(JsonUtility).GetMethod("ToJson", new Type[] { typeof(object) }), null);
-            tmplSerz.PersistentArguments[0].FSetType(PersistentArgumentType.Object);
-            tmplSerz.PersistentArguments[0].Object = templateEvt.GetComponent<UltEventHolder>();
-            evt.PersistentCallsList.Add(tmplSerz);
-            // we now have the json of the template;
-            // a pcall is this: {"_Target":{"instanceID":0},"_MethodName":"get_name","_PersistentArguments":[]}
-            // we need to split the whole json in two while ommitting the serialized ref, and we only know the MethodName.
-            //regex + string concat shenanigans
-            string methName = meth.Method.Name;
-            string removePreMethName = "^(.*),\"_MethodName\":\"" + methName + "\"";
-            var getPostRef = new PersistentCall();
-            getPostRef.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-            getPostRef.FSetArguments(
-                new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString(removePreMethName),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString(",\"_MethodName\":\"" + methName + "\"")
-                );
-            evt.PersistentCallsList.Add(getPostRef);
-            // this returns everything after the serz ref in the template evt
-
-            string removePostRef = ",\"_MethodName\":\"" + methName + "\".*";
-            var removePostRefPCall = new PersistentCall();
-            removePostRefPCall.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-            removePostRefPCall.FSetArguments(
-                new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 2, typeof(string)),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString(removePostRef),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
-                );
-            evt.PersistentCallsList.Add(removePostRefPCall);
-            // this returns everything until the serz ref (blablabla{ref})
-
-            // we need to cut out the ref
-            string removePostRefRef = ".[^{]+$";
-            var removePostRefRefPCall = new PersistentCall();
-            removePostRefRefPCall.FSetMethodName("System.Text.RegularExpressions.Regex, System, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace");
-            removePostRefRefPCall.FSetArguments(
-                new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 1, typeof(string)),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString(removePostRefRef),
-                new PersistentArgument().FSetType(PersistentArgumentType.String).FSetString("")
-                );
-            evt.PersistentCallsList.Add(removePostRefRefPCall);
-            // this returns everything before the serz ref in the template evt
-
-            // now we just concat the correct retvals lol
-            var concatPCall = new PersistentCall();
-            concatPCall.FSetMethodName("System.String, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089.Concat");
-            concatPCall.FSetArguments(
-                new PersistentArgument().FSetString(typeof(string).AssemblyQualifiedName).FSetType(PersistentArgumentType.ReturnValue).FSetInt(evt.PersistentCallsList.Count - 1),
-                new PersistentArgument().FSetString(typeof(string).AssemblyQualifiedName).FSetType(PersistentArgumentType.ReturnValue).FSetInt(evt.PersistentCallsList.Count - 5),
-                new PersistentArgument().FSetString(typeof(string).AssemblyQualifiedName).FSetType(PersistentArgumentType.ReturnValue).FSetInt(evt.PersistentCallsList.Count - 3));
-            evt.PersistentCallsList.Add(concatPCall);
-            // this is the template, now reffing the our epic obj
-            // just FromJson and Invoke!
-
-            var froJs = new PersistentCall(typeof(JsonUtility).GetMethod("FromJsonOverwrite"), null);
-            froJs.PersistentArguments[0].FSetType(PersistentArgumentType.ReturnValue).FSetString(typeof(string).AssemblyQualifiedName).FSetInt(evt.PersistentCallsList.Count - 1);
-            froJs.PersistentArguments[1].FSetType(PersistentArgumentType.Object);
-            froJs.PersistentArguments[1].Object = varyEvt;
-            froJs.PersistentArguments[1].FSetString(typeof(object).AssemblyQualifiedName);
-            evt.PersistentCallsList.Add(froJs);
-
-            var inv = new PersistentCall(typeof(UltEventHolder).GetMethod("Invoke", new Type[] { }), varyEvt);
-            evt.PersistentCallsList.Add(inv);
-
-
-            // if evt had data output, get data
-            if (retValStore != null)
-            {
-                var getRet = new PersistentCall(retValProp.GetMethod, retValStore);
-                evt.PersistentCallsList.Add(getRet);
-                node.DataOutputs[0].CompEvt = evt;
-                node.DataOutputs[0].CompCall = getRet;
-            }
-        }
 
         // calls have been added/linked;
         // set compcall and compile next node.
@@ -812,7 +673,7 @@ public class ObjectMethodCookBook : CookBook
             foreach (var method in firsts.Concat(lasts))
             {
                 if (props.Any(p => p.GetMethod == method || p.SetMethod == method)) continue;
-                if (!MyDefs.TryGetValue(method, out NodeDef def)) continue;
+                if (!MyDefs.TryGetValue(new SerializedMethod(method).ToJson(), out NodeDef def)) continue;
 
                 // lets collapse each overload into a submenu!
                 // also collapse "Injected" methods
@@ -828,11 +689,11 @@ public class ObjectMethodCookBook : CookBook
             }
             foreach (var prop in props)
             {
-                if (prop.CanRead && MyDefs.TryGetValue(prop.GetMethod, out NodeDef getter))
+                if (prop.CanRead && MyDefs.TryGetValue(new SerializedMethod(prop.GetMethod).ToJson(), out NodeDef getter))
                 {
                     o.TryAdd(tName + "/Properties/" + getter.SearchItem.text.Replace(".get_", ".").Split('(').First() + "/Get", getter);
                 }
-                if (prop.CanWrite && MyDefs.TryGetValue(prop.SetMethod, out NodeDef setter))
+                if (prop.CanWrite && MyDefs.TryGetValue(new SerializedMethod(prop.SetMethod).ToJson(), out NodeDef setter))
                 {
                     o.TryAdd(tName + "/Properties/" + setter.SearchItem.text.Replace(".set_", ".").Split('(').First() + "/Set", setter);
                 }

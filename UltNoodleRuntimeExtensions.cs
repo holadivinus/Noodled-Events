@@ -286,6 +286,17 @@ public static class UltNoodleRuntimeExtensions
             return declaringType.GetMethod(methodName, UltEventUtils.AnyAccessBindings, null, paramz, null);
         }
     }
+    public static bool CompareIgnoringGenerics(this Type[] a, Type[] b)
+    {
+        if (a.Length != b.Length)
+            return false;
+        for (int i = 0; i < a.Length; i++)
+        {
+            if (a[i].AssemblyQualifiedName == null || b[i].AssemblyQualifiedName == null) continue;
+            if (a[i] != b[i]) return false;
+        }
+        return true;
+    }
     public static Type ToType(this string serializedMethodName)
     {
         var lastDot = serializedMethodName.LastIndexOf('.');

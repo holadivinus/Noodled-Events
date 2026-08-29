@@ -223,9 +223,9 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 433637200520939672}
-  - component: {fileID: 5251910242770631209}
+  - component: {fileID: 2350775153870083642}
   m_Layer: 0
-  m_Name: XRInteractorAffordanceStateProvider store
+  m_Name: Object store
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -246,7 +246,7 @@ Transform:
   m_Father: {fileID: 1203106231037099712}
   m_RootOrder: 4
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &5251910242770631209
+--- !u!114 &2350775153870083642
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -255,11 +255,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 2092759951415875990}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2c5d9d3763b204c449d32ef3ab02d878, type: 3}
+  m_Script: {fileID: 11500000, guid: 7bdb6dbb18ff0de44aba2b1354f6e48d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_InteractorSource: {fileID: 0}
-  m_IgnoreHoverEvents: 0
 --- !u!1 &2220856378606830195
 GameObject:
   m_ObjectHideFlags: 0
@@ -352,8 +350,8 @@ MonoBehaviour:
         _Z: 0
         _W: 0
         _Object: {fileID: 0}
-    - _Target: {fileID: 5251910242770631209}
-      _MethodName: set_interactorSource
+    - _Target: {fileID: 0}
+      _MethodName: set_HeldValue
       _PersistentArguments:
       - _Type: 15
         _Int: 2
@@ -370,13 +368,12 @@ MonoBehaviour:
       _PersistentArguments:
       - _Type: 13
         _Int: -1
-        _String: UnityEngine.XR.Interaction.Toolkit.AffordanceSystem.State.XRInteractorAffordanceStateProvider,
-          Unity.XR.Interaction.Toolkit, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null
+        _String: UnityEngine.Object, UnityEngine
         _X: 0
         _Y: 0
         _Z: 0
         _W: 0
-        _Object: {fileID: 5251910242770631209}
+        _Object: {fileID: 2350775153870083642}
     - _Target: {fileID: 0}
       _MethodName: System.Text.RegularExpressions.Regex, System, Version=4.0.0.0,
         Culture=neutral, PublicKeyToken=b77a5c561934e089.Replace
@@ -391,7 +388,7 @@ MonoBehaviour:
         _Object: {fileID: 0}
       - _Type: 2
         _Int: 0
-        _String: ^(.*"m_InteractorSource":)
+        _String: ^(.*"m_HeldValue":)
         _X: 0
         _Y: 0
         _Z: 0
@@ -580,8 +577,8 @@ MonoBehaviour:
     - _Target: {fileID: 4835077215309109468}
       _MethodName: Invoke
       _PersistentArguments: []
-    - _Target: {fileID: 2041067347285257352}
-      _MethodName: get_interactorSource
+    - _Target: {fileID: 0}
+      _MethodName: get_HeldValue
       _PersistentArguments: []
   _DisableEvent:
     _PersistentCalls: []
@@ -684,13 +681,12 @@ MonoBehaviour:
         _Z: 0
         _W: 0
         _Object: {fileID: 0}
-    - _Target: {fileID: 2041067347285257352}
-      _MethodName: set_interactorSource
+    - _Target: {fileID: 3542788630037858911}
+      _MethodName: set_Obj
       _PersistentArguments:
       - _Type: 15
         _Int: 1
-        _String: UnityEngine.Component, UnityEngine.CoreModule, Version=0.0.0.0,
-          Culture=neutral, PublicKeyToken=null
+        _String: System.Object, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
         _X: 0
         _Y: 0
         _Z: 0
@@ -811,13 +807,12 @@ MonoBehaviour:
         _Z: 0
         _W: 0
         _Object: {fileID: 0}
-    - _Target: {fileID: 2041067347285257352}
-      _MethodName: set_interactorSource
+    - _Target: {fileID: 3542788630037858911}
+      _MethodName: set_Obj
       _PersistentArguments:
       - _Type: 15
         _Int: 1
-        _String: UnityEngine.Component, UnityEngine.CoreModule, Version=0.0.0.0,
-          Culture=neutral, PublicKeyToken=null
+        _String: System.Object, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089
         _X: 0
         _Y: 0
         _Z: 0
@@ -963,7 +958,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1843700990018419096}
-  - component: {fileID: 2041067347285257352}
+  - component: {fileID: 3542788630037858911}
   m_Layer: 0
   m_Name: retval
   m_TagString: Untagged
@@ -986,7 +981,7 @@ Transform:
   m_Father: {fileID: 1203106231037099712}
   m_RootOrder: 3
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &2041067347285257352
+--- !u!114 &3542788630037858911
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -995,11 +990,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 8280730938500939874}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2c5d9d3763b204c449d32ef3ab02d878, type: 3}
+  m_Script: {fileID: 11500000, guid: 7bdb6dbb18ff0de44aba2b1354f6e48d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_InteractorSource: {fileID: 0}
-  m_IgnoreHoverEvents: 0
 --- !u!1 &8737656760959403844
 GameObject:
   m_ObjectHideFlags: 0
@@ -1009,7 +1002,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 5047533634113866173}
-  - component: {fileID: 1134255922841613780}
+  - component: {fileID: 5506153072195261227}
   m_Layer: 0
   m_Name: tempReffer
   m_TagString: Untagged
@@ -1032,7 +1025,7 @@ Transform:
   m_Father: {fileID: 3111683065585061857}
   m_RootOrder: 3
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &1134255922841613780
+--- !u!114 &5506153072195261227
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1041,11 +1034,9 @@ MonoBehaviour:
   m_GameObject: {fileID: 8737656760959403844}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 2c5d9d3763b204c449d32ef3ab02d878, type: 3}
+  m_Script: {fileID: 11500000, guid: 7bdb6dbb18ff0de44aba2b1354f6e48d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_InteractorSource: {fileID: 0}
-  m_IgnoreHoverEvents: 0
 --- !u!1 &8792717508050662016
 GameObject:
   m_ObjectHideFlags: 0

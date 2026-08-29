@@ -188,20 +188,17 @@ public class CommonsCookBook : CookBook
             if (node.DataInputs[0].Source != null) node.DataInputs[0].Connect(null); // disconnect var_name vary cables
 
             // scene vars are made to be retargetted!
-            var storagerData = PendingConnection.CompStoragers[node.DataInputs[1].Type];
+            (Type holdT, (MethodInfo get, MethodInfo set) methods) storagerData = PendingConnection.CompStoragers[node.DataInputs[1].Type];
             string varName = $"{(gobjRoot ? "gobj_" : "TEMP_scene_")}{node.DataInputs[1].Type.Type.GetFriendlyName()}_var_" + node.DataInputs[0].DefaultStringValue;
 
             Component tempVarRef = (gobjRoot?.transform ?? dataRoot).Find(varName)?.GetComponent(storagerData.Item1);
             if (tempVarRef == null)
             {
-                tempVarRef = (gobjRoot?.transform ?? dataRoot).StoreComp(storagerData.Item1, varName);
-                if (storagerData.Item2.PropertyType.IsValueType)
-                    storagerData.Item2.SetValue(tempVarRef, Activator.CreateInstance(storagerData.Item2.PropertyType));
-                else storagerData.Item2.SetValue(tempVarRef, null);
+                tempVarRef = (gobjRoot?.transform ?? dataRoot).StoreComp(storagerData.holdT, varName);
             }
 
 
-            var setCall = new PersistentCall(storagerData.Item2.SetMethod, tempVarRef);
+            var setCall = new PersistentCall(storagerData.methods.set, tempVarRef);
             if (node.DataInputs[1].Source != null) new PendingConnection(node.DataInputs[1].Source, evt, setCall, 0).Connect(dataRoot); // retval
             else // const (todo: add more types)
             {
@@ -234,7 +231,7 @@ public class CommonsCookBook : CookBook
             if (node.DataInputs[0].Source != null) node.DataInputs[0].Connect(null); // disconnect var_name vary cables
 
             // scene vars are made to be retargetted!
-            var storagerData = PendingConnection.CompStoragers[node.DataOutputs[0].Type];
+            (Type holdT, (MethodInfo get, MethodInfo set) methods) storagerData = PendingConnection.CompStoragers[node.DataOutputs[0].Type];
             string varName = $"{(gobjRoot ? "gobj_" : "TEMP_scene_")}{node.DataOutputs[0].Type.Type.GetFriendlyName()}_var_" + node.DataInputs[0].DefaultStringValue;
 
             Component tempVarRef = (gobjRoot?.transform ?? dataRoot).Find(varName)?.GetComponent(storagerData.Item1);
@@ -242,19 +239,10 @@ public class CommonsCookBook : CookBook
             {
                 tempVarRef = (gobjRoot?.transform ?? dataRoot).StoreComp(storagerData.Item1, varName);
                 if (node.Name.StartsWith("vars.get_or_init_gobj_"))
-                {
-                    storagerData.Item2.SetValue(tempVarRef, node.DataInputs[2].GetDefault());
-                }
-                else
-                {
-                    // get before init??? we have to use type defaults then :/
-                    if (storagerData.Item2.PropertyType.IsValueType)
-                        storagerData.Item2.SetValue(tempVarRef, Activator.CreateInstance(storagerData.Item2.PropertyType));
-                    else storagerData.Item2.SetValue(tempVarRef, null);
-                }
+                    storagerData.methods.set.Invoke(tempVarRef, new object[] { node.DataInputs[2].GetDefault() });
             }
 
-            var getCall = new PersistentCall(storagerData.Item2.GetMethod, tempVarRef);
+            var getCall = new PersistentCall(storagerData.methods.get, tempVarRef);
             evt.PersistentCallsList.Add(getCall);
             node.DataOutputs[0].CompCall = getCall;
             node.DataOutputs[0].CompEvt = evt;
@@ -841,7 +829,7 @@ public class CommonsCookBook : CookBook
         foreach ((GameObject, Type) varData in vars)
         {
             string varName = varData.Item1.name.Substring(5); // the scene_var name
-            var varStoragerData = PendingConnection.CompStoragers[varData.Item2]; // this tells us what compstorager the scene_var uses
+            (Type holdT, (MethodInfo get, MethodInfo set) methods) varStoragerData = PendingConnection.CompStoragers[varData.Item2]; // this tells us what compstorager the scene_var uses
             var reffedTempStorager = varData.Item1.GetComponent(varStoragerData.Item1);
 
             // omfg im an NOT setting all this shii up manually
@@ -864,7 +852,7 @@ public class CommonsCookBook : CookBook
                 if (curNode.Book == this && curNode.Name.StartsWith("vars.get_or_init_scene_") && varName.EndsWith(curNode.DataInputs[0].DefaultStringValue))
                 {
                     // found it!
-                    varStoragerData.Item2.SetValue(storger, curNode.DataInputs[1].GetDefault());
+                    varStoragerData.methods.set.Invoke(storger, new object[] { curNode.DataInputs[1].GetDefault() });
                     return true;
                 }
                 else
@@ -872,19 +860,6 @@ public class CommonsCookBook : CookBook
                         if (o.Target != null && SearchForDef(o.Target.Node))
                             return true;
                 return false;
-            }
-            if (!SearchForDef(bowl.EntryNode))
-            {
-                // didnt find initter, use default value
-                // get before init??? we have to use type defaults then :/
-                if (varStoragerData.Item2.PropertyType.IsValueType)
-                    varStoragerData.Item2.SetValue(storger, Activator.CreateInstance(varStoragerData.Item2.PropertyType));
-                else varStoragerData.Item2.SetValue(storger, null);
-            }
-            if (storger is TextMeshPro tmp)
-            {
-                tmp.enabled = false;
-                tmp.GetComponent<Renderer>().enabled = false;
             }
 
             // give the ensurer the targ compstorager type
@@ -899,8 +874,7 @@ public class CommonsCookBook : CookBook
             // RAHHHHH
 
             var postEnsurementEvt = ensurer.transform.GetChild(2).GetChild(1).GetComponent<LifeCycleEvents>().EnableEvent;
-            Type XRComp = GetExtType("XRInteractorAffordanceStateProvider", XRAssembly);
-            var CompStoragerXRRef = ensurer.transform.GetChild(2).GetChild(4).GetComponent(XRComp);
+            var CompStoragerXRRef = ensurer.transform.GetChild(2).GetChild(4).GetComponent<ObjectStore>();
 
             List<(Component, UltEventBase)> evtsThatUseVar = new();
             foreach (Component comp in bowl.EventHolder.gameObject.GetComponentsInChildren(typeof(Component), true)) // scan all comps for Ult fields :(
@@ -914,10 +888,10 @@ public class CommonsCookBook : CookBook
                     }
 
             // set the tempreffer's targ, to TempRef
-            var tempRefRef = ensurer.transform.GetChild(3).GetComponent(XRComp);
+            var tempRefRef = ensurer.transform.GetChild(3).GetComponent<ObjectStore>();
             MethodInfo toJson = typeof(JsonUtility).GetMethod("ToJson", new Type[] { typeof(object) });
             MethodInfo regReplace = typeof(System.Text.RegularExpressions.Regex).GetMethod("Replace", new Type[] { typeof(string), typeof(string), typeof(string) });
-            XRComp.GetField("m_InteractorSource", UltEventUtils.AnyAccessBindings).SetValue(tempRefRef, reffedTempStorager);
+            tempRefRef.Obj = reffedTempStorager;
             {
                 // post Ensurement, we'll get TempRef as a SerializedReference
                 var jsoTemper = new PersistentCall(toJson, null);
@@ -926,7 +900,7 @@ public class CommonsCookBook : CookBook
                 // now cut the pre-ref
                 var prerefCut = new PersistentCall(regReplace, null);
                 prerefCut.PersistentArguments[0].ToRetVal(postEnsurementEvt.PersistentCallsList.Count - 1, typeof(string));
-                prerefCut.PersistentArguments[1].String = "^(.*\"m_InteractorSource\":)";
+                prerefCut.PersistentArguments[1].String = "^(.*\"heldValue\":)";   // AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA mid fix break
                 prerefCut.PersistentArguments[2].String = "";
                 postEnsurementEvt.PersistentCallsList.Add(prerefCut);
                 // now cut the post-ref
@@ -935,6 +909,7 @@ public class CommonsCookBook : CookBook
                 postrefCut.PersistentArguments[1].String = ",\"m_I(.)*";
                 postrefCut.PersistentArguments[2].String = "";
                 postEnsurementEvt.PersistentCallsList.Add(postrefCut);
+                
             }
 
             // now, foreach event that refs this var, we'll retarget them from the above SerializedRef to the below SerializedRef
@@ -942,7 +917,7 @@ public class CommonsCookBook : CookBook
             {
                 // jsonify the XRComp that's reffing our ensured targ scene compstorager
                 var jsoTemper = new PersistentCall(toJson, null);
-                jsoTemper.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = ensurer.transform.GetChild(2).GetChild(3).GetComponent(XRComp);
+                //jsoTemper.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = ensurer.transform.GetChild(2).GetChild(3).GetComponent(XRComp);
                 postEnsurementEvt.PersistentCallsList.Add(jsoTemper);
                 // now cut the pre-ref
                 var prerefCut = new PersistentCall(regReplace, null);

@@ -174,18 +174,30 @@ namespace NoodledEvents
             }
 
             // Comps used to transfer data between events
-            public static Dictionary<Type, (Type, PropertyInfo)> CompStoragers = new Dictionary<Type, (Type, PropertyInfo)>()
+            public static Dictionary<Type, (Type, (MethodInfo, MethodInfo))> CompStoragers = new Dictionary<Type, (Type, (MethodInfo, MethodInfo))>()
             {
-                { typeof(UnityEngine.Object), (GetExtType("XRInteractorAffordanceStateProvider", XRAssembly), GetExtType("XRInteractorAffordanceStateProvider", XRAssembly).GetProperty("interactorSource", UltEventUtils.AnyAccessBindings)) },
-                { typeof(float), (typeof(UnityEngine.UI.AspectRatioFitter), RatioGetSet) },
-                { typeof(Material[]), (typeof(MeshRenderer), typeof(MeshRenderer).GetProperty("sharedMaterials", UltEventUtils.AnyAccessBindings)) },
-                { typeof(bool), (typeof(UnityEngine.UI.Mask), typeof(UnityEngine.UI.Mask).GetProperty("enabled")) },
-                { typeof(Vector3), (typeof(PositionConstraint), typeof(PositionConstraint).GetProperty(nameof(PositionConstraint.translationOffset))) },
-                { typeof(string), (typeof(TextMeshPro), typeof(TMP_Text).GetProperty("text", UltEventUtils.AnyAccessBindings)) },
-                { typeof(int), (typeof(LineRenderer), typeof(LineRenderer).GetProperty("numCapVertices", UltEventUtils.AnyAccessBindings)) },
-                { typeof(Vector2), (typeof(RectTransform), typeof(RectTransform).GetProperty("sizeDelta", UltEventUtils.AnyAccessBindings)) },
-                { typeof(object), (typeof(ObjectStore), typeof(ObjectStore).GetProperty("Obj", UltEventUtils.AnyAccessBindings)) }
+                { typeof(UnityEngine.Object), GetProp<ObjectHolder>() },
+                { typeof(bool), GetProp<BoolHolder>() },
+                { typeof(float), GetProp<FloatHolder>() },
+                { typeof(Vector2), GetProp<Vector2Holder>() },
+                { typeof(Vector3), GetProp<Vector3Holder>() },
+                { typeof(Quaternion), GetProp<QuaternionHolder>() },
+                { typeof(string), GetProp<StringHolder>() },
+                { typeof(int), GetProp<IntHolder>() },
+                { typeof(object), GetProp<ObjectHolder>() },
+                { typeof(Array), GetProp<SystemObjectListHolder>("ToArray", "SetFromArray") },
             };
+            private static (Type, (MethodInfo, MethodInfo)) GetProp<T>(string str = "HeldValue")
+            {
+                var prop = typeof(T).GetProperty(str, UltEventUtils.AnyAccessBindings);
+                return (typeof(T), (prop.GetMethod, prop.SetMethod));
+            }
+            private static (Type, (MethodInfo, MethodInfo)) GetProp<T>(string get, string set)
+            {
+                var getM = typeof(T).GetMethod(get, UltEventUtils.AnyAccessBindings);
+                var setM = typeof(T).GetMethod(set, UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(T) }, null);
+                return (typeof(T), (getM, setM));
+            }
             /* Todo types for CompStoragers
             {typeof(Vector3), "Vector3"},
             {typeof(uint), "uint"},
@@ -241,13 +253,13 @@ namespace NoodledEvents
                     if (transferredType.IsAssignableFrom(SourceOutwardType))
                         transferredType = SourceOutwardType;
 
-                    foreach (var kvp in CompStoragers)
+                    foreach (KeyValuePair<Type, (Type store, (MethodInfo get, MethodInfo set) methods)> kvp in CompStoragers)
                     {
-                        if (!(transferredType == kvp.Key || transferredType.IsSubclassOf(kvp.Key)))
+                        if (!(transferredType == kvp.Key || kvp.Key.IsAssignableFrom(transferredType)))
                             continue;
 
                         Type dataT = kvp.Key;
-                        Type storageT = kvp.Value.Item1 ?? kvp.Value.Item2.DeclaringType;
+                        Type storageT = kvp.Value.store;
 
                         var compVar = dataRoot.StoreComp(storageT);
 
@@ -256,19 +268,19 @@ namespace NoodledEvents
                         if (ArgIsSource == -1)
                         {
                             int sourceIdx = SourceEvent.PersistentCallsList.IndexOf(SourceCalls[0]); // source PCall idx
-                            varSet = new PersistentCall(kvp.Value.Item2.SetMethod, compVar); // compVar setter PCall
+                            varSet = new PersistentCall(kvp.Value.methods.set, compVar); // compVar setter PCall
                             varSet.FSetArguments(new PersistentArgument().ToRetVal(sourceIdx, transferredType)); // arg for compVar setter PCall
                             SourceEvent.PersistentCallsList.SafeInsert(sourceIdx + 1, varSet); // add compVar setter PCall directly after source PCall
                         }
                         else
                         {
-                            varSet = new PersistentCall(kvp.Value.Item2.SetMethod, compVar); // compVar setter PCall
+                            varSet = new PersistentCall(kvp.Value.methods.set, compVar); // compVar setter PCall
                             varSet.FSetArguments(new PersistentArgument().ToParamVal(ArgIsSource, transferredType)); // arg for compVar setter PCall
                             SourceEvent.PersistentCallsList.SafeInsert(0, varSet); // add compVar setter PCall directly after source PCall
                         }
 
                         // make getter pcall for targ evt
-                        var getPCall = new PersistentCall(kvp.Value.Item2.GetMethod, compVar);
+                        var getPCall = new PersistentCall(kvp.Value.methods.set, compVar);
 
                         // add the getter pcall
                         TargEvent.PersistentCallsList.Add(getPCall);
