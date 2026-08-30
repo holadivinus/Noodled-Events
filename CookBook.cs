@@ -184,7 +184,7 @@ namespace NoodledEvents
                 { typeof(Quaternion), GetProp<QuaternionHolder>() },
                 { typeof(string), GetProp<StringHolder>() },
                 { typeof(int), GetProp<IntHolder>() },
-                { typeof(object), GetProp<ObjectHolder>() },
+                { typeof(object), GetProp<SystemObjectHolder>() },
                 { typeof(Array), GetProp<SystemObjectListHolder>("ToArray", "SetFromArray") },
             };
             private static (Type, (MethodInfo, MethodInfo)) GetProp<T>(string str = "HeldValue")
@@ -248,56 +248,51 @@ namespace NoodledEvents
                     // Source evt != targ event.
                     // to transfer data, we need a temp component to store data in
                     var SourceEvent = SourceEvents[0];
-
                     Type transferredType = TargInwardType;
                     if (transferredType.IsAssignableFrom(SourceOutwardType))
                         transferredType = SourceOutwardType;
 
-                    foreach (KeyValuePair<Type, (Type store, (MethodInfo get, MethodInfo set) methods)> kvp in CompStoragers)
+                    bool isObj = typeof(UnityEngine.Object).IsAssignableFrom(transferredType);
+                    if (isObj) transferredType = typeof(UnityEngine.Object);
+                    else
+                        if (!CompStoragers.ContainsKey(transferredType))
+                            transferredType = typeof(object);
+
+                    (Type store, (MethodInfo get, MethodInfo set) methods) storeInfo = CompStoragers[transferredType];
+
+                    Type dataT = transferredType;
+                    Type storageT = storeInfo.store;
+
+                    var compVar = dataRoot.StoreComp(storageT);
+
+                    // set compVar in Source Event
+                    PersistentCall varSet = null;
+                    if (ArgIsSource == -1)
                     {
-                        if (!(transferredType == kvp.Key || kvp.Key.IsAssignableFrom(transferredType)))
-                            continue;
-
-                        Type dataT = kvp.Key;
-                        Type storageT = kvp.Value.store;
-
-                        var compVar = dataRoot.StoreComp(storageT);
-
-                        // set compVar in Source Event
-                        PersistentCall varSet = null;
-                        if (ArgIsSource == -1)
-                        {
-                            int sourceIdx = SourceEvent.PersistentCallsList.IndexOf(SourceCalls[0]); // source PCall idx
-                            varSet = new PersistentCall(kvp.Value.methods.set, compVar); // compVar setter PCall
-                            varSet.FSetArguments(new PersistentArgument().ToRetVal(sourceIdx, transferredType)); // arg for compVar setter PCall
-                            SourceEvent.PersistentCallsList.SafeInsert(sourceIdx + 1, varSet); // add compVar setter PCall directly after source PCall
-                        }
-                        else
-                        {
-                            varSet = new PersistentCall(kvp.Value.methods.set, compVar); // compVar setter PCall
-                            varSet.FSetArguments(new PersistentArgument().ToParamVal(ArgIsSource, transferredType)); // arg for compVar setter PCall
-                            SourceEvent.PersistentCallsList.SafeInsert(0, varSet); // add compVar setter PCall directly after source PCall
-                        }
-
-                        // make getter pcall for targ evt
-                        var getPCall = new PersistentCall(kvp.Value.methods.set, compVar);
-
-                        // add the getter pcall
-                        TargEvent.PersistentCallsList.Add(getPCall);
-
-                        // make targcall ref the gotten value (remember, targcall is under construction rn so its gonna be added last)
-                        TargCall.PersistentArguments[TargInput] = new PersistentArgument().ToRetVal(TargEvent.PersistentCallsList.Count - 1, TargInwardType);
-
-                        return;
+                        int sourceIdx = SourceEvent.PersistentCallsList.IndexOf(SourceCalls[0]); // source PCall idx
+                        varSet = new PersistentCall(storeInfo.methods.set, compVar); // compVar setter PCall
+                        varSet.FSetArguments(new PersistentArgument().ToRetVal(sourceIdx, transferredType)); // arg for compVar setter PCall
+                        SourceEvent.PersistentCallsList.SafeInsert(sourceIdx + 1, varSet); // add compVar setter PCall directly after source PCall
+                    }
+                    else
+                    {
+                        varSet = new PersistentCall(storeInfo.methods.set, compVar); // compVar setter PCall
+                        varSet.FSetArguments(new PersistentArgument().ToParamVal(ArgIsSource, transferredType)); // arg for compVar setter PCall
+                        SourceEvent.PersistentCallsList.SafeInsert(0, varSet); // add compVar setter PCall directly after source PCall
                     }
 
-                    // fail
-                    Debug.Log("failed data transfer for " + TargInwardType);
-                    
+                    // make getter pcall for targ evt
+                    var getPCall = new PersistentCall(storeInfo.methods.get, compVar);
+
+                    // add the getter pcall
+                    TargEvent.PersistentCallsList.Add(getPCall);
+
+                    // make targcall ref the gotten value (remember, targcall is under construction rn so its gonna be added last)
+                    TargCall.PersistentArguments[TargInput] = new PersistentArgument().ToRetVal(TargEvent.PersistentCallsList.Count - 1, TargInwardType);
+
+                    return;
                 }
             }
-            private static PropertyInfo RatioGetSet => typeof(UnityEngine.UI.AspectRatioFitter)
-                .GetProperty(nameof(UnityEngine.UI.AspectRatioFitter.aspectRatio), UltEventUtils.AnyAccessBindings);
         }
         public class NodeDef
         {
