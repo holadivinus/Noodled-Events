@@ -311,7 +311,7 @@ public static class UltNoodleRuntimeExtensions
 
     public static void ArrayItemSetter1(Array array, int idx, object obj) => array.SetValue(obj, idx);
 
-    public static MethodInfo GetTypeMethod = typeof(Reflectors).GetMethod("LegacyGetType", new[] { typeof(string), typeof(bool), typeof(bool) });
+    public static MethodInfo GetTypeMethod = typeof(Reflectors).GetMethod("LegacyGetType", (BindingFlags)60, null, new Type[] { typeof(string), typeof(bool), typeof(bool) }, null);
     public static int FindOrAddGetTyper<T>(this List<PersistentCall> list) => list.FindOrAddGetTyper(typeof(T));
     public static int FindOrAddGetTyper(this List<PersistentCall> list, Type t)
     {

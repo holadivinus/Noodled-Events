@@ -166,7 +166,7 @@ namespace NoodledEvents
                                     continue;
                                 }
                                 
-                                var getTypeCall = new PersistentCall(typeof(Reflectors).GetMethod(nameof(Reflectors.LegacyGetType), new Type[] { typeof(string), typeof(bool), typeof(bool) }), null);
+                                var getTypeCall = new PersistentCall(typeof(Reflectors).GetMethod("LegacyGetType", (BindingFlags)60, null, new Type[] { typeof(string), typeof(bool), typeof(bool) }, null), null);
                                 getTypeCall.PersistentArguments[0].String = din.DefaultStringValue;
                                 getTypeCall.PersistentArguments[1].Bool = true;
                                 getTypeCall.PersistentArguments[2].Bool = true;
