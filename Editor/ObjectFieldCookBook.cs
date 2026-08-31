@@ -33,8 +33,15 @@ public class ObjectFieldCookBook : CookBook
         {
             cts.Cancel();
         };
+
+        if (DisableHeavyCompilation)
+        {
+            completedCallback.Invoke();
+            return;
+        }
         var p = Task.Run(() => Parallel.ForEach<Type>(UltNoodleEditor.SearchableTypes, options, (t) =>
         {
+
             try
             {
                 List<NodeDef> newDefs = new();

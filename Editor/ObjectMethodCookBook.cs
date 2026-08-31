@@ -20,6 +20,8 @@ using static NoodledEvents.CookBook.NodeDef;
 
 public class ObjectMethodCookBook : CookBook
 {
+    public static NodeDef TransformFindDef;
+
     public static ObjectMethodCookBook Instance => _i ??= UltNoodleEditor.AllBooks.FirstOrDefault(b => b.GetType() == typeof(ObjectMethodCookBook)) as ObjectMethodCookBook;
     private static ObjectMethodCookBook _i;
 
@@ -48,6 +50,14 @@ public class ObjectMethodCookBook : CookBook
         {
             cts.Cancel();
         };
+
+        if (DisableHeavyCompilation)
+        {
+            completedCallback.Invoke();
+            return;
+        }
+
+        MethodInfo transformFindMeth = typeof(Transform).GetMethod("Find");
 
         var p = Task.Run(() => Parallel.ForEach<Type>(UltNoodleEditor.SearchableTypes, options,(t) =>
         {
@@ -107,6 +117,7 @@ public class ObjectMethodCookBook : CookBook
                         searchTextOverride: searchText.ToString(),
                         tooltipOverride: descriptiveText.ToString());
                     newNodes.Add(newDef);
+                    if (meth == transformFindMeth) TransformFindDef = newDef;
 
                     MyDefs.TryAdd(newDef.BookTag, newDef);
                 }

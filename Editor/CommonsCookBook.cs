@@ -13,13 +13,14 @@ using static NoodledEvents.CookBook.NodeDef;
 
 public class CommonsCookBook : CookBook
 {
+    public static NodeDef IfDef;
     public override void CollectDefs(Action<IEnumerable<NodeDef>, float> progressCallback, Action completedCallback)
     {
         List<NodeDef> allDefs = new();
 
         #region FLOW
         // flow.if
-        allDefs.Add(new NodeDef(this, "flow.if",
+        allDefs.Add(IfDef = new NodeDef(this, "flow.if",
             inputs: () => new[] { new Pin("Exec"), new Pin("condition", typeof(bool)) },
             outputs: () => new[] { new Pin("true"), new Pin("false"), new Pin("post-if") },
             bookTag: "if"));

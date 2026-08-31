@@ -17,6 +17,10 @@ using static SLZ.Marrow.PuppetMasta.Muscle;
 
 public class StaticMethodCookBook : CookBook
 {
+    public static NodeDef ObjExistsNode;
+    public static NodeDef SysObjEqualNode;
+    public static NodeDef ObjDestroyNode;
+
     private Dictionary<MethodBase, NodeDef> MyDefs = new();
     static ThreadLocal<StringBuilder> st = new(() => new());
     static ThreadLocal<StringBuilder> dt = new(() => new());
@@ -39,7 +43,15 @@ public class StaticMethodCookBook : CookBook
             cts.Cancel();
         };
 
-         
+        if (DisableHeavyCompilation)
+        {
+            completedCallback.Invoke();
+            return;
+        }
+
+        MethodBase existsMethod = typeof(UnityEngine.Object).GetMethod("op_Implicit", (BindingFlags)60, null, new Type[] { typeof(bool) }, null);
+        MethodBase destroyMethod = typeof(UnityEngine.Object).GetMethod("Destroy", (BindingFlags)60, null, new Type[] { typeof(UnityEngine.Object) }, null);
+        MethodBase objEqualMethod = typeof(object).GetMethod("Equals", BindingFlags.Static, null, new Type[] { typeof(object), typeof(object) }, null);
 
         var p = Task.Run(() => Parallel.ForEach<Type>(UltNoodleEditor.SearchableTypes, options, (t) =>
         {
@@ -104,7 +116,10 @@ public class StaticMethodCookBook : CookBook
                         searchTextOverride: searchText.ToString(),
                         tooltipOverride: descriptiveText.ToString());
                     newDefs.Add(newDef);
-
+                    if (meth == existsMethod) ObjExistsNode = newDef;
+                    if (meth == objEqualMethod) SysObjEqualNode = newDef;
+                    if (meth == destroyMethod) ObjDestroyNode = newDef;
+                    
                     UltNoodleEditor.MainThread.Enqueue(() => MyDefs.Add(meth, newDef));
                 }
                 foreach (var meth in t.GetMethods((BindingFlags)56))

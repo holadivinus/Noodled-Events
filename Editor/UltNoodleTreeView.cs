@@ -105,6 +105,52 @@ public class UltNoodleTreeView : GraphView
             }
             else GenerateNode(target);
         });
+
+        var nodeLand = this.Q("contentViewContainer");
+        Vector2 mosPos = Vector2.zero;
+        RegisterCallback<MouseMoveEvent>(e =>
+        {
+            mosPos = nodeLand.WorldToLocal(this.LocalToWorld(e.localMousePosition));
+        });
+
+        RegisterCallback<KeyDownEvent>(e =>
+        {
+            SerializedNode SpawnNode(CookBook.NodeDef nod)
+            {
+                // spawn at MousePos
+                var newNode = Bowl.AddNode(nod.Name, nod.CookBook);
+                newNode.MatchDef(nod);
+                newNode.BookTag = nod.BookTag;
+                newNode.Position = mosPos;
+                RenderNewNodes();
+                return newNode;
+            }
+            if (e.altKey && e.keyCode == KeyCode.B)
+            {
+                SpawnNode(CommonsCookBook.IfDef);
+                return;
+            }
+            if (e.altKey && e.keyCode == KeyCode.Equals)
+            {
+                SpawnNode(StaticMethodCookBook.SysObjEqualNode);
+                return;
+            }
+            if (e.altKey && e.keyCode == KeyCode.E)
+            {
+                SpawnNode(StaticMethodCookBook.ObjExistsNode);
+                return;
+            }
+            if (e.altKey && e.keyCode == KeyCode.F)
+            {
+                SpawnNode(ObjectMethodCookBook.TransformFindDef);
+                return;
+            }
+            if (e.altKey && e.keyCode == KeyCode.D)
+            {
+                SpawnNode(StaticMethodCookBook.ObjDestroyNode);
+                return;
+            }
+        });
     }
 
     public void InitializeSearch(EditorWindow baseWindow)
