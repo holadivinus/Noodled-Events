@@ -1,4 +1,5 @@
 ﻿#if UNITY_EDITOR
+using Codice.Client.BaseCommands.Merge.Xml;
 using Newtonsoft.Json;
 using NoodledEvents;
 using System;
@@ -10,6 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using UltEvents;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 
 public static class UltNoodleRuntimeExtensions
@@ -256,6 +258,18 @@ public static class UltNoodleRuntimeExtensions
             nod.NoadType = SerializedNode.NodeType.Redirect;
 
         return nod;
+    }
+    public static void ChangeType(this NoodleDataOutput @do, Type t, string name)
+    {
+        // change out port
+        @do.Type = t;
+        @do.Name = name;
+        var @do2 = @do.Node.CurrentUI.GetPortForDataOutput(@do);
+        @do2.portName = name;
+        @do2.tooltip = name;
+        @do2.portType = t;
+        if (UltNoodleNodeView.TryGetColor(t, out Color c))
+            @do2.elementTypeColor = @do2.portColor = c;
     }
     public static PersistentArgumentType GetArgType(this Type type)
     {

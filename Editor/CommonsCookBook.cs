@@ -14,6 +14,7 @@ using static NoodledEvents.CookBook.NodeDef;
 public class CommonsCookBook : CookBook
 {
     public static NodeDef IfDef;
+    public static NodeDef WaitDef;
     public override void CollectDefs(Action<IEnumerable<NodeDef>, float> progressCallback, Action completedCallback)
     {
         List<NodeDef> allDefs = new();
@@ -153,7 +154,7 @@ public class CommonsCookBook : CookBook
 
         #region ASYNC
         // Async doesnt really need its own region but it looks cleaner if every catagory has a region
-        allDefs.Add(new NodeDef(this, "async.Wait",
+        allDefs.Add(WaitDef = new NodeDef(this, "async.Wait",
             inputs: () => new[] { new Pin("Start"), new Pin("seconds", typeof(float)),
             new Pin("embedded", typeof(bool), true)},
             outputs: () => new[] { new Pin("On Started"), new Pin("After \"seconds\"") },

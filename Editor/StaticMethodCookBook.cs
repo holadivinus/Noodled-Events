@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using NoodledEvents;
+using SLZ.Marrow.VoidLogic;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,7 +20,16 @@ public class StaticMethodCookBook : CookBook
 {
     public static NodeDef ObjExistsNode;
     public static NodeDef SysObjEqualNode;
+    public static NodeDef SysObjRefEqualNode;
     public static NodeDef ObjDestroyNode;
+
+    public static NodeDef GetCompDef;
+    public static NodeDef GetTransfDef;
+    public static NodeDef GetGobjDef;
+
+    public static NodeDef LogNode;
+    public static NodeDef StrNode;
+    
 
     private Dictionary<MethodBase, NodeDef> MyDefs = new();
     static ThreadLocal<StringBuilder> st = new(() => new());
@@ -52,6 +62,16 @@ public class StaticMethodCookBook : CookBook
         MethodBase existsMethod = typeof(UnityEngine.Object).GetMethod("op_Implicit", (BindingFlags)60, null, new Type[] { typeof(UnityEngine.Object) }, null);
         MethodBase destroyMethod = typeof(UnityEngine.Object).GetMethod("Destroy", (BindingFlags)60, null, new Type[] { typeof(UnityEngine.Object) }, null);
         MethodBase objEqualMethod = typeof(object).GetMethod("Equals", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(object), typeof(object) }, null);
+        MethodBase refEqMethod = typeof(object).GetMethod("ReferenceEquals", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(object), typeof(object) }, null);
+
+        MethodBase getCompMeth = typeof(Accessors).GetMethod("GetComponent", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(UnityEngine.Object), typeof(string) }, null);
+        MethodBase getGobjMeth = typeof(Accessors).GetMethod("GetGameObject", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Component) }, null);
+        MethodBase getTransfMeth = typeof(Accessors).GetMethod("GetTransform", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(GameObject) }, null);
+
+        MethodBase logMeth = typeof(UnityEngine.Debug).GetMethod("Log", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(object) }, null);
+        
+        MethodBase strMeth = typeof(string).GetMethod("Format", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(string), typeof(object) }, null);
+        
 
         var p = Task.Run(() => Parallel.ForEach<Type>(UltNoodleEditor.SearchableTypes, options, (t) =>
         {
@@ -119,6 +139,16 @@ public class StaticMethodCookBook : CookBook
                     if (meth == existsMethod) ObjExistsNode = newDef;
                     if (meth == objEqualMethod) SysObjEqualNode = newDef;
                     if (meth == destroyMethod) ObjDestroyNode = newDef;
+                    if (meth == refEqMethod) SysObjRefEqualNode = newDef;
+
+                    if (meth == getGobjMeth) GetGobjDef = newDef;
+                    if (meth == getTransfMeth) GetTransfDef = newDef;
+                    if (meth == getCompMeth) GetCompDef = newDef;
+
+                    if (meth == refEqMethod) SysObjRefEqualNode = newDef;
+                    if (meth == logMeth) LogNode = newDef;
+                    if (meth == strMeth) StrNode = newDef;
+
                     
                     UltNoodleEditor.MainThread.Enqueue(() => MyDefs.Add(meth, newDef));
                 }

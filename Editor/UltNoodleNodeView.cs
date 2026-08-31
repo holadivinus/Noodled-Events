@@ -1,18 +1,15 @@
 #if UNITY_EDITOR
-using Newtonsoft.Json;
 using NoodledEvents;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Security.Cryptography;
 using UltEvents;
 using UnityEditor;
 using UnityEditor.Experimental.GraphView;
 using UnityEditor.UIElements;
 using UnityEngine;
-using UnityEngine.Assertions.Must;
 using UnityEngine.UIElements;
 
 public class UltNoodleNodeView : Node
@@ -157,7 +154,7 @@ public class UltNoodleNodeView : Node
         {typeof(IEnumerator), (Color.yellow/2 + Color.red /2) },
         {typeof(Color), Color.magenta },
     };
-    private static bool TryGetColor(Type t, out Color o)
+    public static bool TryGetColor(Type t, out Color o)
     {
         o = Color.magenta;
         if (s_typeColorOverrides.TryGetValue(t, out var color))
@@ -177,6 +174,14 @@ public class UltNoodleNodeView : Node
         {
             o = new Color(134.0f / 255, 198.0f / 255, 145.0f / 255);
             return true;
+        }
+        if (typeof(Collider).IsAssignableFrom(t))
+        {
+            o = new Color(98 / 255f, 1, 0); return true;
+        }
+        if (typeof(SLZ.Marrow.Grip).IsAssignableFrom(t))
+        {
+            o = new Color(1, 145 / 255f, 0); return true;
         }
         if (typeof(Component).IsAssignableFrom(t))
         {
@@ -405,7 +410,24 @@ public class UltNoodleNodeView : Node
         {
             var textField = new TextField();
             textField.value = input.DefaultStringValue ?? "";
-            textField.RegisterValueChangedCallback(evt => input.DefaultStringValue = evt.newValue);
+            bool shouldTypeSwap = Node.Name == "Accessors.GetComponent";
+            textField.RegisterValueChangedCallback(evt =>
+            {
+                input.DefaultStringValue = evt.newValue;
+                if (shouldTypeSwap)
+                {
+                    if (false)
+                    foreach ((string name, Type t) cT in UltNoodleEditor.ComponentTypes)
+                    {
+                        if (string.Compare(input.DefaultStringValue, cT.Item1, true) == 0)
+                        {
+                            input.DefaultStringValue = cT.name; // in case of miscapitalization
+                            textField.SetValueWithoutNotify(cT.name);
+                            Node.DataOutputs[0].ChangeType(cT.t, cT.name);   
+                        }
+                    }
+                }
+            });
             field = textField;
         }
         else if (type == typeof(Vector2) || fauxType == PersistentArgumentType.Vector2)
@@ -482,8 +504,10 @@ public class UltNoodleNodeView : Node
                 if (Node.Book is ObjectMethodCookBook || Node.Book is StaticMethodCookBook)
                 {
                     SerializedMethod m = JsonUtility.FromJson<SerializedMethod>(Node.BookTag);
-                    if (!m.Method.ContainsGenericParameters)
+                    if (!m.Method.ContainsGenericParameters) // normal node ?
+                    {
                         return;
+                    }
 
                     var choices = Node.DataInputs.Select(din => Type.GetType(din.DefaultStringValue ?? "", false, true)).ToArray();
                     if (choices.Any(t => t == null)) return;

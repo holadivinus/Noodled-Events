@@ -110,7 +110,7 @@ public class UltNoodleEditor : EditorWindow
         var compilationMenu = root.Q<ToolbarMenu>("CompilationMenu");
         var helpMenu = root.Q<ToolbarMenu>("HelpMenu");
 
-        nodesMenu.menu.AppendAction("Regenerate Nodes", (a) => CollectNodes(), (a) => _collecting ? DropdownMenuAction.Status.Disabled : DropdownMenuAction.Status.Normal);
+        nodesMenu.menu.AppendAction("Regenerate Nodes", (a) => CollectNodes(), (a) => LoadingNodes ? DropdownMenuAction.Status.Disabled : DropdownMenuAction.Status.Normal);
 
         void UpdateSplit() => UpdateLeftSplitVisibility(leftSplit, mainSplit, inspectorView.visible, bowlSelector.visible);
         viewMenu.menu.AppendAction("Inspector", (a) => { inspectorView.visible = !inspectorView.visible; UpdateSplit(); }, (a) => inspectorView.visible ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
@@ -148,13 +148,17 @@ public class UltNoodleEditor : EditorWindow
             CheckForUpdates(root.Q<Label>("NoticeLabel"),
                 () => { helpMenu.menu.AppendAction("Update", (a) => TryUpdate(), (a) => DropdownMenuAction.Status.Normal); },
                 () => { helpMenu.menu.AppendAction("Up to Date", (a) => { }, (a) => DropdownMenuAction.Status.Disabled); });
-
-        if ((AllNodeDefs.Count == 0 || AllBooks == null) && !Application.isPlaying)
+         
+        if (!initted && !Application.isPlaying)
         {
+            initted = true;
+            AllNodeDefs.Clear();
+            AllBooks = null; 
             CollectNodes();
         }
         _created = true;
     }
+    private static bool initted = false;
 
     private void CheckForUpdates(Label noticeLabel, Action ifUpdate, Action ifUpToDate)
     {
@@ -198,8 +202,8 @@ public class UltNoodleEditor : EditorWindow
         EditorApplication.update += check; // we're going to get reloaded if the update works, so this gets automatically detached
     }
 
-    private Label LoadingText;
-    private static bool _collecting;
+    public Label LoadingText;
+    public bool LoadingNodes;
     
     private static Type[] s_tps;
     public static Type[] SearchableTypes
@@ -216,12 +220,30 @@ public class UltNoodleEditor : EditorWindow
         }
     }
 
+    private static (string, Type)[] s_Ctps;
+    public static (string, Type)[] ComponentTypes
+    {
+        get
+        {
+            Type compT = typeof(Component);
+            s_Ctps ??= SearchableTypes.Where(t =>
+            {
+                try
+                {
+                    return compT.IsAssignableFrom(t);
+                }catch(TypeLoadException)
+                {
+                    return false;
+                }
+            }).Select(t => (t.Name, t)).ToArray();
+            return s_Ctps;
+        }
+    }
+
     private void CollectNodes()
     {
-        if (_collecting) return;
-        _collecting = true;
-        System.Diagnostics.Stopwatch st = new System.Diagnostics.Stopwatch();
-        st.Start();
+        if (LoadingNodes) return;
+        LoadingNodes = true;
 
         // Creates all NodeDefs, clearing the pre-existing ones
         AllNodeDefs.Clear();
@@ -257,9 +279,8 @@ public class UltNoodleEditor : EditorWindow
                 nodeProgression[b] = 1;
                 if (nodeProgression.Values.All(p => p == 1))
                 {
-                    st.Stop();
-                    LoadingText.text = $"All {AllNodeDefs.Count} Nodes Loaded! " + st.Elapsed.TotalSeconds;
-                    _collecting = false;
+                    LoadingText.text = $"All {AllNodeDefs.Count} Nodes Loaded! (ALT for Quick-Nodes)";
+                    LoadingNodes = false;
                 }
             }));
         }

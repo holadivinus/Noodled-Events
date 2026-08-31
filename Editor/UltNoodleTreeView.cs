@@ -113,8 +113,29 @@ public class UltNoodleTreeView : GraphView
             mosPos = nodeLand.WorldToLocal(this.LocalToWorld(e.localMousePosition));
         });
 
+
         RegisterCallback<KeyDownEvent>(e =>
         {
+            if (UltNoodleEditor.Editor.LoadingNodes) return;
+
+            if (e.keyCode == KeyCode.LeftAlt)
+            {
+                UltNoodleEditor.Editor.LoadingText.text =
+                "Alt+B: flow.if" + Environment.NewLine +
+                "Alt+(=): object.Equals" + Environment.NewLine +
+                "Alt+Shift+(=): RefEqual" + Environment.NewLine +
+                "Alt+F: Transform.Find" + Environment.NewLine +
+                "Alt+D: UnityObject.Destroy" + Environment.NewLine +
+                "Alt+E: UnityObject.Exists" + Environment.NewLine +
+                "Alt+W: async.Wait" + Environment.NewLine +
+                "Alt+C: GetComponent" + Environment.NewLine +
+                "Alt+T: GetTransform" + Environment.NewLine +
+                "Alt+G: GetGameObject" + Environment.NewLine +
+                "Alt+L: Debug.Log" + Environment.NewLine +
+                "Alt+S: string.Format" +
+                "";
+            }
+
             SerializedNode SpawnNode(CookBook.NodeDef nod)
             {
                 // spawn at MousePos
@@ -124,32 +145,45 @@ public class UltNoodleTreeView : GraphView
                 newNode.Position = mosPos;
                 RenderNewNodes();
                 return newNode;
-            }
-            if (e.altKey && e.keyCode == KeyCode.B) 
-            {
+            } 
+            if (e.altKey && e.keyCode == KeyCode.B)
                 SpawnNode(CommonsCookBook.IfDef);
+            else if (e.altKey && e.keyCode == KeyCode.Equals)
+            {
+                if (!e.shiftKey)
+                    SpawnNode(StaticMethodCookBook.SysObjEqualNode);
+                else
+                    SpawnNode(StaticMethodCookBook.SysObjRefEqualNode);
                 return;
             }
-            if (e.altKey && e.keyCode == KeyCode.Equals)
-            {
-                SpawnNode(StaticMethodCookBook.SysObjEqualNode);
-                return;
-            }
-            if (e.altKey && e.keyCode == KeyCode.E)
-            {
-                SpawnNode(StaticMethodCookBook.ObjExistsNode);
-                return;
-            }
-            if (e.altKey && e.keyCode == KeyCode.F)
-            {
-                SpawnNode(ObjectMethodCookBook.TransformFindDef);
-                return;
-            }
-            if (e.altKey && e.keyCode == KeyCode.D)
-            {
+            else if (e.altKey && e.keyCode == KeyCode.F)
+                SpawnNode(ObjectMethodCookBook.TransformFindDef).DataInputs[0].DefaultObject = Bowl.SerializedData.transform;
+            else if (e.altKey && e.keyCode == KeyCode.D)
                 SpawnNode(StaticMethodCookBook.ObjDestroyNode);
-                return;
+            else if (e.altKey && e.keyCode == KeyCode.E)
+                SpawnNode(StaticMethodCookBook.ObjExistsNode);
+            else if (e.altKey && e.keyCode == KeyCode.W)
+                SpawnNode(CommonsCookBook.WaitDef);
+            else if (e.altKey && e.keyCode == KeyCode.C)
+                SpawnNode(StaticMethodCookBook.GetCompDef);
+            else if (e.altKey && e.keyCode == KeyCode.T)
+                SpawnNode(StaticMethodCookBook.GetTransfDef);
+            else if (e.altKey && e.keyCode == KeyCode.G)
+                SpawnNode(StaticMethodCookBook.GetGobjDef);
+            else if (e.altKey && e.keyCode == KeyCode.L)
+            {
+                var dbgNod = SpawnNode(StaticMethodCookBook.LogNode);
+                dbgNod.DataInputs[0].ConstInput = PersistentArgumentType.String;
+                dbgNod.CurrentUI.RebuildConstantField(dbgNod.DataInputs[0]);
             }
+            else if (e.altKey && e.keyCode == KeyCode.S)
+                SpawnNode(StaticMethodCookBook.StrNode);
+
+        });
+        RegisterCallback<KeyUpEvent>(e =>
+        {
+            if (e.keyCode == KeyCode.LeftAlt)
+                UltNoodleEditor.Editor.LoadingText.text = "(ALT for Quick-Nodes)";
         });
     }
 

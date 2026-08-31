@@ -21,7 +21,7 @@ using static NoodledEvents.CookBook.NodeDef;
 public class ObjectMethodCookBook : CookBook
 {
     public static NodeDef TransformFindDef;
-
+    
     public static ObjectMethodCookBook Instance => _i ??= UltNoodleEditor.AllBooks.FirstOrDefault(b => b.GetType() == typeof(ObjectMethodCookBook)) as ObjectMethodCookBook;
     private static ObjectMethodCookBook _i;
 
@@ -736,7 +736,14 @@ public class ObjectMethodCookBook : CookBook
                     SetColor(Color.blue * .5f);
                 else if (meth.DeclaringType._assemblyTypeName == typeof(Vector3).AssemblyQualifiedName)
                     SetColor(Color.blue * .5f);
-            } else
+                else if ((meth.DeclaringType == typeof(GameObject) || meth.DeclaringType == typeof(Component)) && meth.Method.GetRetType() == typeof(Component) && meth.Method.Name.Contains("GetComponent"))
+                    SetColor(ui.Node.DataInputs[0].Source != null ? Color.red * .5f : Color.black * (25/255f)); // they should be using Accessors.GetComponent instead!!!
+                else if ((meth.DeclaringType == typeof(Component)) && meth.Method.Name == "get_gameObject" && ui.Node.DataInputs[0].Source != null)
+                    SetColor(ui.Node.DataInputs[0].Source != null ? Color.red * .5f : Color.black * (25 / 255f));  // they should be using Accessors.GetGameObject instead!!!
+                else if ((meth.DeclaringType == typeof(GameObject)) && meth.Method.Name == "get_transform" && ui.Node.DataInputs[0].Source != null)
+                    SetColor(ui.Node.DataInputs[0].Source != null ? Color.red * .5f : Color.black * (25 / 255f)); // they should be using Accessors.GetTransform instead!!!
+            }
+            else
             {
                 if (ui.Node.Name.StartsWith("flow"))
                     SetColor(Color.white * .8f);
