@@ -125,7 +125,7 @@ public class UltNoodleTreeView : GraphView
                 RenderNewNodes();
                 return newNode;
             }
-            if (e.altKey && e.keyCode == KeyCode.B)
+            if (e.altKey && e.keyCode == KeyCode.B) 
             {
                 SpawnNode(CommonsCookBook.IfDef);
                 return;

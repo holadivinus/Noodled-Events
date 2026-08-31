@@ -49,9 +49,9 @@ public class StaticMethodCookBook : CookBook
             return;
         }
 
-        MethodBase existsMethod = typeof(UnityEngine.Object).GetMethod("op_Implicit", (BindingFlags)60, null, new Type[] { typeof(bool) }, null);
+        MethodBase existsMethod = typeof(UnityEngine.Object).GetMethod("op_Implicit", (BindingFlags)60, null, new Type[] { typeof(UnityEngine.Object) }, null);
         MethodBase destroyMethod = typeof(UnityEngine.Object).GetMethod("Destroy", (BindingFlags)60, null, new Type[] { typeof(UnityEngine.Object) }, null);
-        MethodBase objEqualMethod = typeof(object).GetMethod("Equals", BindingFlags.Static, null, new Type[] { typeof(object), typeof(object) }, null);
+        MethodBase objEqualMethod = typeof(object).GetMethod("Equals", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(object), typeof(object) }, null);
 
         var p = Task.Run(() => Parallel.ForEach<Type>(UltNoodleEditor.SearchableTypes, options, (t) =>
         {
