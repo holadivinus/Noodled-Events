@@ -197,6 +197,10 @@ public class CommonsCookBook : CookBook
             inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
             outputs: () => new[] { new Pin("Got"), new Pin("Head", typeof(Transform)) },
             bookTag: "get_Head"));
+        allDefs.Add(IfDef = new NodeDef(this, "player.GetChest",
+            inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
+            outputs: () => new[] { new Pin("Got"), new Pin("Chest", typeof(Transform)) },
+            bookTag: "get_Chest"));
         #endregion
 
         progressCallback.Invoke(allDefs, 1);
@@ -292,6 +296,20 @@ public class CommonsCookBook : CookBook
         
         switch (node.BookTag)
         {
+            case "get_Chest":
+                {
+                    int getPathCall = evt.PersistentCallsList.AddPCall(typeof(ObjectPathExtensions), "ObjectPath", typeof(Component));
+                    node.DataInputs[0].QuickCompile(evt, getPathCall, 0, dataRoot);
+                    int strFormCall = evt.PersistentCallsList.AddPCall(typeof(string), "Format", typeof(string), typeof(object));
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[0].String = "/{0}/PhysicsRig/Chest";
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[1].ToRetVal(getPathCall, typeof(object));
+                    int findCall = evt.PersistentCallsList.AddPCall(typeof(Transform), "Find", node.Bowl.transform, typeof(string));
+                    evt.PersistentCallsList[findCall].PersistentArguments[0].ToRetVal(strFormCall, typeof(string));
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[findCall];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
             case "get_Head":
                 {
                     int getPathCall = evt.PersistentCallsList.AddPCall(typeof(ObjectPathExtensions), "ObjectPath", typeof(Component));

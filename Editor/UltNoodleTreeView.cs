@@ -132,7 +132,8 @@ public class UltNoodleTreeView : GraphView
                 "Alt+T: GetTransform" + Environment.NewLine +
                 "Alt+G: GetGameObject" + Environment.NewLine +
                 "Alt+L: Debug.Log" + Environment.NewLine +
-                "Alt+S: string.Format" +
+                "Alt+S: string.Format" + Environment.NewLine +
+                "Alt+R: Run Event" +
                 "";
             }
 
@@ -145,7 +146,7 @@ public class UltNoodleTreeView : GraphView
                 newNode.Position = mosPos;
                 RenderNewNodes();
                 return newNode;
-            } 
+            }
             if (e.altKey && e.keyCode == KeyCode.B)
                 SpawnNode(CommonsCookBook.IfDef);
             else if (e.altKey && e.keyCode == KeyCode.Equals)
@@ -178,6 +179,8 @@ public class UltNoodleTreeView : GraphView
             }
             else if (e.altKey && e.keyCode == KeyCode.S)
                 SpawnNode(StaticMethodCookBook.StrNode);
+            else if (e.altKey && e.keyCode == KeyCode.R)
+                UltNoodleInspectorView.Instance.RunCurrentBowl();
 
         });
         RegisterCallback<KeyUpEvent>(e =>

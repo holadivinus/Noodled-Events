@@ -6,9 +6,10 @@ using UltEvents;
 
 public class UltNoodleInspectorView : VisualElement
 {
+    public static UltNoodleInspectorView Instance;
     public new class UxmlFactory : UxmlFactory<UltNoodleInspectorView, VisualElement.UxmlTraits> { }
 
-    public UltNoodleInspectorView() { }
+    public UltNoodleInspectorView() { Instance = this; }
 
     internal void UpdateSelection(UltNoodleNodeView nodeView)
     {
@@ -50,33 +51,11 @@ public class UltNoodleInspectorView : VisualElement
 
         if (isInOut)
         {
-            Button button = null;
-            button = new Button(() =>
-            {
-                var bowl = nodeView.Node.Bowl;
-                //compile and run evt
-                bowl.Compile();
-
-                System.Diagnostics.Stopwatch stopWatch = new();
-                stopWatch.Start();
-
-
-                UltNoodleBowl.EvtIsExecRn = true;
-                bowl.Event.DynamicInvoke(new object[bowl.Event.ParameterCount]);
-                UltNoodleBowl.EvtIsExecRn = false;
-
-
-                stopWatch.Stop();
-                button.text = $"Run -> {stopWatch.ElapsedTicks * 0.0001f}ms";
-
-
-                // recompile to reset state
-                bowl.Compile();
-            })
+            runBowlBT = new Button(RunCurrentBowl)
             {
                 text = "Run"
             };
-            Add(button);
+            Add(runBowlBT);
             return;
         }
         DrawDataInputs(nodeView);
@@ -94,6 +73,31 @@ public class UltNoodleInspectorView : VisualElement
 
         debugToggle.RegisterValueChangedCallback(e => nodeView.Node.ForceDebugLogs = e.newValue);
         Add(debugToggle);
+    }
+    private Button runBowlBT;
+    public void RunCurrentBowl()
+    {
+        var bowl = UltNoodleEditor.Editor.CurrentBowl.SerializedData;
+        //compile and run evt
+        bowl.Compile();
+
+        System.Diagnostics.Stopwatch stopWatch = new();
+        stopWatch.Start();
+
+
+        UltNoodleBowl.EvtIsExecRn = true;
+        bowl.Event.DynamicInvoke(new object[bowl.Event.ParameterCount]);
+        UltNoodleBowl.EvtIsExecRn = false;
+
+
+        stopWatch.Stop();
+        if (runBowlBT != null)
+            runBowlBT.text = $"Run -> {stopWatch.ElapsedTicks * 0.0001f}ms";
+
+
+        // recompile to reset state
+        bowl.Compile();
+        
     }
 
     private void DrawDataInputs(UltNoodleNodeView nodeView)

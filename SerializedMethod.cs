@@ -65,7 +65,7 @@ namespace NoodledEvents
                     m = cur;
                     return m;
                 }
-                Debug.LogError("Couldn't find method: " + DeclaringType.Type.Name + "." + _assemblyMethodName);
+                Debug.LogError("Couldn't find method: " + DeclaringType.Type.GetFriendlyName() + "." + _assemblyMethodName);
                 return null; // piss
             }
             set
