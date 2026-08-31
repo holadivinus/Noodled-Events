@@ -471,7 +471,7 @@ public class UltNoodleTreeView : GraphView
         ClearSelection();
         foreach (var nodeData in wrapper.nodes)
         {
-            var book = UltNoodleEditor.AllBooks.FirstOrDefault(b => b.GetType().FullName == nodeData.cookBookName);
+            var book = UltNoodleEditor.AllBooks.FirstOrDefault(b => b.GetType().FullName == nodeData.cookBookName); 
             if (book == null)
             {
                 Debug.LogWarning($"Could not find cook book {nodeData.cookBookName} when pasting nodes, skipping");

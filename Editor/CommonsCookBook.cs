@@ -342,9 +342,11 @@ public class CommonsCookBook : CookBook
                 break;
             case "get_inventory":
                 {
+                    int gobj = evt.PersistentCallsList.AddPCall(typeof(Accessors), "GetGameObject", typeof(Component));
+                    node.DataInputs[0].QuickCompile(evt, gobj, 0, dataRoot);
                     int getGripType = evt.PersistentCallsList.FindOrAddGetTyper<InventorySlotReceiver>();
                     int getGripMethod = evt.PersistentCallsList.FindOrAddGetMethodInfo(typeof(GameObject).GetMethod("GetComponentsInChildren", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Type), typeof(bool) }, null));
-                    int getCompsCall = evt.PersistentCallsList.AddRunDbgMethod2(getGripMethod, node.DataInputs[0], false, evt, dataRoot, new object[] { getGripType, new PersistentArgument().FSetType(PersistentArgumentType.Bool).FSetInt(1) });
+                    int getCompsCall = evt.PersistentCallsList.AddRunDbgMethod2(getGripMethod, gobj, false, evt, dataRoot, new object[] { getGripType, new PersistentArgument().FSetType(PersistentArgumentType.Bool).FSetInt(1) });
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCompsCall];
                 }
@@ -352,9 +354,11 @@ public class CommonsCookBook : CookBook
                 break;
             case "get_grips":
                 {
+                    int gobj = evt.PersistentCallsList.AddPCall(typeof(Accessors), "GetGameObject", typeof(Component));
+                    node.DataInputs[0].QuickCompile(evt, gobj, 0, dataRoot);
                     int getGripType = evt.PersistentCallsList.FindOrAddGetTyper<Grip>();
                     int getGripMethod = evt.PersistentCallsList.FindOrAddGetMethodInfo(typeof(GameObject).GetMethod("GetComponentsInChildren", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Type), typeof(bool) }, null));
-                    int getCompsCall = evt.PersistentCallsList.AddRunDbgMethod2(getGripMethod, node.DataInputs[0], false, evt,dataRoot, new object[] { getGripType, new PersistentArgument().FSetType(PersistentArgumentType.Bool).FSetInt(1) });
+                    int getCompsCall = evt.PersistentCallsList.AddRunDbgMethod2(getGripMethod, gobj, false, evt,dataRoot, new object[] { getGripType, new PersistentArgument().FSetType(PersistentArgumentType.Bool).FSetInt(1) });
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCompsCall];
                 }
