@@ -1,5 +1,8 @@
 ﻿#if UNITY_EDITOR
 using NoodledEvents;
+using SLZ.Marrow;
+using SLZ.Marrow.Pool;
+using SLZ.Marrow.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -161,6 +164,41 @@ public class CommonsCookBook : CookBook
             bookTag: "wait"));
         #endregion
 
+        #region MARROW
+        allDefs.Add(IfDef = new NodeDef(this, "player.LocalRigManager",
+            inputs: () => new[] { new Pin("Exec"), },
+            outputs: () => new[] { new Pin("Got"), new Pin("LocalPlayer Rig", typeof(RigManager)) },
+            bookTag: "local_rig_manager"));
+        allDefs.Add(IfDef = new NodeDef(this, "player.GetControllerRig",
+            inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
+            outputs: () => new[] { new Pin("Got"), new Pin("Controller Rig", typeof(ControllerRig)) },
+            bookTag: "get_controller_rig"));
+        allDefs.Add(IfDef = new NodeDef(this, "player.GetHealth",
+            inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
+            outputs: () => new[] { new Pin("Got"), new Pin("Health", typeof(Player_Health)) },
+            bookTag: "get_health"));
+        allDefs.Add(IfDef = new NodeDef(this, "player.GetGrips",
+            inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
+            outputs: () => new[] { new Pin("Got"), new Pin("Grips", typeof(Grip[])) },
+            bookTag: "get_grips"));
+        allDefs.Add(IfDef = new NodeDef(this, "player.GetInventorySlots",
+            inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
+            outputs: () => new[] { new Pin("Got"), new Pin("Inventory", typeof(InventorySlotReceiver[])) },
+            bookTag: "get_inventory"));
+        allDefs.Add(IfDef = new NodeDef(this, "player.GetLeftHand",
+            inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
+            outputs: () => new[] { new Pin("Got"), new Pin("Left Hand", typeof(Hand)) },
+            bookTag: "get_LeftHand"));
+        allDefs.Add(IfDef = new NodeDef(this, "player.GetRightHand",
+            inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
+            outputs: () => new[] { new Pin("Got"), new Pin("Right Hand", typeof(Hand)) },
+            bookTag: "get_RightHand"));
+        allDefs.Add(IfDef = new NodeDef(this, "player.GetHead",
+            inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
+            outputs: () => new[] { new Pin("Got"), new Pin("Head", typeof(Transform)) },
+            bookTag: "get_Head"));
+        #endregion
+
         progressCallback.Invoke(allDefs, 1);
         completedCallback.Invoke();
     }
@@ -191,8 +229,7 @@ public class CommonsCookBook : CookBook
             }
             else
             {
-                bool isGlobal = node.DataInputs.Any(di => di.Name == "Global" && di.DefaultBoolValue);
-                string varName = $"{(isGlobal ? "GLOBAL" : "SCENE")}_{setPin.Type.Type.GetFriendlyName()}_var_" + nameChoice;
+                string varName = $"SCENE_{setPin.Type.Type.GetFriendlyName()}_var_" + nameChoice;
                 varStore = node.Bowl.LastGenerated.transform.Find(varName + "/templateVar")?.gameObject.GetComponent(storagerData.holdT);
                 varStore ??= node.Bowl.LastGenerated.transform.StoreTransform(varName).StoreComp(storagerData.holdT, "templateVar");
             }
@@ -212,7 +249,7 @@ public class CommonsCookBook : CookBook
             // NAME IS CONST ONLY
             if (node.DataInputs[0].Source != null) node.DataInputs[0].Connect(null);
             string nameChoice = node.DataInputs[0].DefaultStringValue;
-            object defaultValue = node.DataInputs.FirstOrDefault(ni => ni.Name == "default/init value")?.DefaultStringValue;
+            object defaultValue = node.DataInputs.FirstOrDefault(ni => ni.Name == "default/init value")?.GetDefault();
 
             // scene vars are made to be retargetted!
             (Type holdT, (MethodInfo get, MethodInfo set) methods) storagerData = PendingConnection.CompStoragers[node.DataOutputs[0].Type];
@@ -224,18 +261,26 @@ public class CommonsCookBook : CookBook
                 GameObject varHolder = gobjRoot.transform.Find(varName)?.gameObject;
                 varHolder ??= gobjRoot.transform.StoreComp(storagerData.holdT, varName).gameObject;
                 varStore = varHolder.GetComponent(storagerData.holdT);
-                if (defaultValue != null) storagerData.methods.set.Invoke(varStore, new object[] { defaultValue });
+                if (defaultValue != null)
+                {
+                    // this is a get_or_init node, which should reset var to default value on-enable too
+                    storagerData.methods.set.Invoke(varStore, new object[] { defaultValue });
+                    var resetComp = node.Bowl.LastGenerated.GetComponent<LifeCycleEvents>();
+                    if (resetComp == null) resetComp = node.Bowl.LastGenerated.AddComponent<LifeCycleEvents>();
+                    var resetPcall = new PersistentCall(storagerData.methods.set, varStore);
+                    resetPcall.PersistentArguments[0].Value = defaultValue;
+                    resetComp.EnableEvent.PersistentCallsList.Add(resetPcall);
+                }
             }
             else
             {
-                bool isGlobal = node.DataInputs.Any(di => di.Name == "Global" && di.DefaultBoolValue);
-                string varName = $"{(isGlobal ? "GLOBAL" : "SCENE")}_{node.DataOutputs[0].Type.Type.GetFriendlyName()}_var_" + nameChoice;
+                string varName = $"SCENE_{node.DataOutputs[0].Type.Type.GetFriendlyName()}_var_" + nameChoice;
                 varStore = node.Bowl.LastGenerated.transform.Find(varName + "/templateVar")?.gameObject.GetComponent(storagerData.holdT);
                 varStore ??= node.Bowl.LastGenerated.transform.StoreTransform(varName).StoreComp(storagerData.holdT, "templateVar");
-                if (defaultValue != null) storagerData.methods.set.Invoke(varStore, new object[] { defaultValue });
+                storagerData.methods.set.Invoke(varStore, new object[] { defaultValue });
+                int ensureCall = evt.PersistentCallsList.AddPCall(typeof(GameObject), "SetActive", varStore.transform.parent.gameObject, typeof(bool));
+                evt.PersistentCallsList[ensureCall].PersistentArguments[0].Bool = true;
             }
-            int ensureCall = evt.PersistentCallsList.AddPCall(typeof(GameObject), "SetActive", varStore.transform.parent.gameObject, typeof(bool));
-            evt.PersistentCallsList[ensureCall].PersistentArguments[0].Bool = true;
             var getCall = new PersistentCall(storagerData.methods.get, varStore);
             evt.PersistentCallsList.Add(getCall);
             node.DataOutputs[0].CompCall = getCall;
@@ -247,6 +292,113 @@ public class CommonsCookBook : CookBook
         
         switch (node.BookTag)
         {
+            case "get_Head":
+                {
+                    int getPathCall = evt.PersistentCallsList.AddPCall(typeof(ObjectPathExtensions), "ObjectPath", typeof(Component));
+                    node.DataInputs[0].QuickCompile(evt, getPathCall, 0, dataRoot);
+                    int strFormCall = evt.PersistentCallsList.AddPCall(typeof(string), "Format", typeof(string), typeof(object));
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[0].String = "/{0}/PhysicsRig/Head";
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[1].ToRetVal(getPathCall, typeof(object));
+                    int findCall = evt.PersistentCallsList.AddPCall(typeof(Transform), "Find", node.Bowl.transform, typeof(string));
+                    evt.PersistentCallsList[findCall].PersistentArguments[0].ToRetVal(strFormCall, typeof(string));
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[findCall];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
+            case "get_RightHand":
+                {
+                    int getPathCall = evt.PersistentCallsList.AddPCall(typeof(ObjectPathExtensions), "ObjectPath", typeof(Component));
+                    node.DataInputs[0].QuickCompile(evt, getPathCall, 0, dataRoot);
+                    int strFormCall = evt.PersistentCallsList.AddPCall(typeof(string), "Format", typeof(string), typeof(object));
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[0].String = "/{0}/PhysicsRig/Hand (right)";
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[1].ToRetVal(getPathCall, typeof(object));
+                    int findCall = evt.PersistentCallsList.AddPCall(typeof(Transform), "Find", node.Bowl.transform, typeof(string));
+                    evt.PersistentCallsList[findCall].PersistentArguments[0].ToRetVal(strFormCall, typeof(string));
+                    int getCompCall = evt.PersistentCallsList.AddPCall(typeof(Accessors), "GetComponent", node.Bowl.transform, typeof(UnityEngine.Object), typeof(string));
+                    evt.PersistentCallsList[getCompCall].PersistentArguments[0].ToRetVal(findCall, typeof(UnityEngine.Object));
+                    evt.PersistentCallsList[getCompCall].PersistentArguments[1].String = "Hand";
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCompCall];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
+            case "get_LeftHand":
+                {
+                    int getPathCall = evt.PersistentCallsList.AddPCall(typeof(ObjectPathExtensions), "ObjectPath", typeof(Component));
+                    node.DataInputs[0].QuickCompile(evt, getPathCall, 0, dataRoot);
+                    int strFormCall = evt.PersistentCallsList.AddPCall(typeof(string), "Format", typeof(string), typeof(object));
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[0].String = "/{0}/PhysicsRig/Hand (left)";
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[1].ToRetVal(getPathCall, typeof(object));
+                    int findCall = evt.PersistentCallsList.AddPCall(typeof(Transform), "Find", node.Bowl.transform, typeof(string));
+                    evt.PersistentCallsList[findCall].PersistentArguments[0].ToRetVal(strFormCall, typeof(string));
+                    int getCompCall = evt.PersistentCallsList.AddPCall(typeof(Accessors), "GetComponent", node.Bowl.transform, typeof(UnityEngine.Object), typeof(string));
+                    evt.PersistentCallsList[getCompCall].PersistentArguments[0].ToRetVal(findCall, typeof(UnityEngine.Object));
+                    evt.PersistentCallsList[getCompCall].PersistentArguments[1].String = "Hand";
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCompCall];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
+            case "get_inventory":
+                {
+                    int getGripType = evt.PersistentCallsList.FindOrAddGetTyper<InventorySlotReceiver>();
+                    int getGripMethod = evt.PersistentCallsList.FindOrAddGetMethodInfo(typeof(GameObject).GetMethod("GetComponentsInChildren", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Type), typeof(bool) }, null));
+                    int getCompsCall = evt.PersistentCallsList.AddRunDbgMethod2(getGripMethod, node.DataInputs[0], false, evt, dataRoot, new object[] { getGripType, new PersistentArgument().FSetType(PersistentArgumentType.Bool).FSetInt(1) });
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCompsCall];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
+            case "get_grips":
+                {
+                    int getGripType = evt.PersistentCallsList.FindOrAddGetTyper<Grip>();
+                    int getGripMethod = evt.PersistentCallsList.FindOrAddGetMethodInfo(typeof(GameObject).GetMethod("GetComponentsInChildren", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(Type), typeof(bool) }, null));
+                    int getCompsCall = evt.PersistentCallsList.AddRunDbgMethod2(getGripMethod, node.DataInputs[0], false, evt,dataRoot, new object[] { getGripType, new PersistentArgument().FSetType(PersistentArgumentType.Bool).FSetInt(1) });
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCompsCall];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
+            case "get_health":
+                {
+                    int getCompCall = evt.PersistentCallsList.AddPCall(typeof(Accessors), "GetComponent", node.Bowl.transform, typeof(UnityEngine.Object), typeof(string));
+                    node.DataInputs[0].QuickCompile(evt, getCompCall, 0, dataRoot);
+                    evt.PersistentCallsList[getCompCall].PersistentArguments[1].String = "Player_Health";
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCompCall];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
+            case "get_controller_rig":
+                {
+                    int getPathCall = evt.PersistentCallsList.AddPCall(typeof(ObjectPathExtensions), "ObjectPath", typeof(Component));
+                    node.DataInputs[0].QuickCompile(evt, getPathCall, 0, dataRoot);
+                    int strFormCall = evt.PersistentCallsList.AddPCall(typeof(string), "Format", typeof(string), typeof(object));
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[0].String = "/{0}/VRControllerRig";
+                    evt.PersistentCallsList[strFormCall].PersistentArguments[1].ToRetVal(getPathCall, typeof(object));
+                    int findCall = evt.PersistentCallsList.AddPCall(typeof(Transform), "Find", node.Bowl.transform, typeof(string));
+                    evt.PersistentCallsList[findCall].PersistentArguments[0].ToRetVal(strFormCall, typeof(string));
+                    int getCompCall = evt.PersistentCallsList.AddPCall(typeof(Accessors), "GetComponent", node.Bowl.transform, typeof(UnityEngine.Object), typeof(string));
+                    evt.PersistentCallsList[getCompCall].PersistentArguments[0].ToRetVal(findCall, typeof(UnityEngine.Object));
+                    evt.PersistentCallsList[getCompCall].PersistentArguments[1].String = "ControllerRig";
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCompCall];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
+            case "local_rig_manager":
+                {
+                    int findCall = evt.PersistentCallsList.AddPCall(typeof(Transform), "Find", node.Bowl.transform, typeof(string));
+                    evt.PersistentCallsList[findCall].PersistentArguments[0].String = "/RigManager(bonelab) [0]";
+                    int getCompCall = evt.PersistentCallsList.AddPCall(typeof(Accessors), "GetComponent", node.Bowl.transform, typeof(UnityEngine.Object), typeof(string));
+                    evt.PersistentCallsList[getCompCall].PersistentArguments[0].ToRetVal(findCall, typeof(UnityEngine.Object));
+                    evt.PersistentCallsList[getCompCall].PersistentArguments[1].String = "RigManager";
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCompCall];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
             case "wait":
                 // first, we need to figure what data needs transfer
                 // i mean do we? PendingConnection handles this shit

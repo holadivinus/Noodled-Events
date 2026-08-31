@@ -110,7 +110,7 @@ public class ObjectMethodCookBook : CookBook
                     }
                     descriptiveText.Add(", ", t.Assembly.FullName.Split(',')[0]);
 
-                    var newDef = new NodeDef(this, t.GetFriendlyName() + "." + meth.Name,
+                    var newDef = new NodeDef(this, t.GetFriendlyName() + "." + meth.Name.Split('.').Last(),
                         inputs: () => Method2InputPins(meth),
                         outputs: () => Method2OutputPins(meth),
                         bookTag: json,

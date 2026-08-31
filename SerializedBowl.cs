@@ -112,6 +112,8 @@ namespace NoodledEvents
         /// </summary> 
         public void Compile()
         {
+            if (ObjectMethodCookBook.Instance == null) return;
+
             if (Event == null) Event = new UltEvent();
             Event.Clear();
 

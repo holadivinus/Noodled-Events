@@ -527,11 +527,11 @@ public static class UltNoodleRuntimeExtensions
         dbg.PersistentArguments[0].FSetType(PersistentArgumentType.String).FSetString(str);
         list.Add(dbg);
     }
-    public static int AddRunMethod(this List<PersistentCall> list, int methodIdx, int objIdx, params object[] @params)
+    public static int AddRunMethod(this List<PersistentCall> list, int methodIdx, object objIdx, params object[] @params)
         => list.AddRunDbgMethod(methodIdx, objIdx, false, @params);
-    public static int AddRunDbgMethod(this List<PersistentCall> list, int methodIdx, int objIdx, bool debug, object[] @params)
+    public static int AddRunDbgMethod(this List<PersistentCall> list, int methodIdx, object objIdx, bool debug, object[] @params)
         => AddRunDbgMethod2(list, methodIdx, objIdx, debug, null, null, @params);
-    public static int AddRunDbgMethod2(this List<PersistentCall> list, int methodIdx, int objIdx, bool debug, UltEventBase theEvt, Transform dr, object[] @params)
+    public static int AddRunDbgMethod2(this List<PersistentCall> list, int methodIdx, object objIdx, bool debug, UltEventBase theEvt, Transform dr, object[] @params)
     {
         @params ??= new object[0];
         int paramArr = list.CreateArray(typeof(object), @params.Length, @new: true);
@@ -554,7 +554,10 @@ public static class UltNoodleRuntimeExtensions
 
         var invok = list.AddPCall(typeof(Reflectors), nameof(Reflectors.Invoke), typeof(MethodInfo), typeof(object), typeof(object[]));
         list[invok].PersistentArguments[0].ToRetVal(methodIdx, typeof(MethodInfo));
-        list[invok].PersistentArguments[2].ToRetVal(objIdx, typeof(object));
+        if (objIdx is int j)
+            list[invok].PersistentArguments[1].ToRetVal(j, typeof(object));
+        else if (objIdx is NoodleDataInput di)
+            di.QuickCompile(theEvt, invok, 1, dr);
         list[invok].PersistentArguments[2].ToRetVal(paramArr, typeof(object[]));
 
         return list.Count - 1;
