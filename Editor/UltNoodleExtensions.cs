@@ -101,7 +101,7 @@ namespace NoodledEvents
         {
             
             //EditorUtility.DisplayProgressBar("Finding Types...", "", 0);
-            var assembs = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.FullName.StartsWith("UnityEditor"));
+            var assembs = AppDomain.CurrentDomain.GetAssemblies().Where(a => !a.FullName.StartsWith("UnityEditor") && !a.IsDynamic);
 
             float n = assembs.Count();
             int i = 0;

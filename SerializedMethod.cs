@@ -70,7 +70,8 @@ namespace NoodledEvents
             }
             set
             {
-                m = value;
+                m = value; 
+
                 DeclaringType = m.DeclaringType;
                 _assemblyMethodName = m.IsConstructor ? "ctor" : m.Name;
                 Parameters = m.GetParameters().ToSerializedTypeArray();
@@ -100,25 +101,25 @@ namespace NoodledEvents
         [SerializeField] public SerializedType[] Parameters;
 
 
-        [ThreadStatic] static StringBuilder jsonBuilder;
+        public static StringBuilder JsonBuilder => _jb ??= new StringBuilder();
+        [ThreadStatic] static StringBuilder _jb;
         public string ToJson()
         {
-            return JsonUtility.ToJson(this);
 
-            jsonBuilder ??= new(); jsonBuilder.Clear();
+            JsonBuilder.Clear();
 
-            jsonBuilder.Add("{\"", nameof(DeclaringType), "\":"); DeclaringType.ToJson(jsonBuilder);
+            JsonBuilder.Add("{\"", nameof(DeclaringType), "\":"); DeclaringType.ToJson(JsonBuilder);
             
-            jsonBuilder.Add(",\"", nameof(_assemblyMethodName), "\":\"", _assemblyMethodName, "\"");
+            JsonBuilder.Add(",\"", nameof(_assemblyMethodName), "\":\"", _assemblyMethodName, "\"");
 
-            jsonBuilder.Add(",\"", nameof(BaseGenericParameters), "\":"); BaseGenericParameters.ToJson(jsonBuilder);
-            jsonBuilder.Add(",\"", nameof(GenericParameters), "\":"); GenericParameters.ToJson(jsonBuilder);
-            jsonBuilder.Add(",\"", nameof(Parameters), "\":"); Parameters.ToJson(jsonBuilder);
+            JsonBuilder.Add(",\"", nameof(BaseGenericParameters), "\":"); BaseGenericParameters.ToJson(JsonBuilder);
+            JsonBuilder.Add(",\"", nameof(GenericParameters), "\":"); GenericParameters.ToJson(JsonBuilder);
+            JsonBuilder.Add(",\"", nameof(Parameters), "\":"); Parameters.ToJson(JsonBuilder);
 
 
-            jsonBuilder.Add("}");
+            JsonBuilder.Add("}");
 
-            return jsonBuilder.ToString();
+            return JsonBuilder.ToString();
         }
     }
 }

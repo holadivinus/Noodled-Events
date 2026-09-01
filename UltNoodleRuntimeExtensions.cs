@@ -5,10 +5,12 @@ using NoodledEvents;
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using UltEvents;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -129,6 +131,7 @@ public static class UltNoodleRuntimeExtensions
     public static void Add(this StringBuilder sb, string a, string b, string c, string d, string e, string f) { sb.Append(a); sb.Append(b); sb.Append(c); sb.Append(d); sb.Append(e); sb.Append(f); }
     public static void Add(this StringBuilder sb, string a, string b, string c, string d, string e, string f, string g) { sb.Append(a); sb.Append(b); sb.Append(c); sb.Append(d); sb.Append(e); sb.Append(f); sb.Append(g); }
     public static void Add(this StringBuilder sb, string a, string b, string c, string d, string e, string f, string g, string h) { sb.Append(a); sb.Append(b); sb.Append(c); sb.Append(d); sb.Append(e); sb.Append(f); sb.Append(g); sb.Append(h); }
+    public static void Add(this StringBuilder sb, string a, string b, string c, string d, string e, string f, string g, string h, string i) { sb.Append(a); sb.Append(b); sb.Append(c); sb.Append(d); sb.Append(e); sb.Append(f); sb.Append(g); sb.Append(h); sb.Append(i); }
     public static SerializedType[] ToSerializedTypeArray(this ParameterInfo[] types)
     {
         SerializedType[] o = new SerializedType[types.Length];
@@ -657,10 +660,37 @@ public static class TypeTranslator
         }
         else if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Nullable<>))
             return translations[type] = type.GetGenericArguments()[0].GetFriendlyName() + "?";
-        else if (type.IsGenericType)
-            return translations[type] = type.Name.Split('`')[0] + "<" + string.Join(", ", type.GetGenericArguments().Select(x => GetFriendlyName(x)).ToArray()) + ">";
         else
-            return translations[type] = type.Name;
+        {
+            string tName;
+
+            Debug.Log(type.Name);
+            Debug.Log(type.Assembly);
+            if (!type.IsGenericType)
+                tName = type.Name;
+            else if (!type.IsNested)
+            {
+                tName = type.Name.Split('`')[0] + "<" + string.Join(", ", type.GetGenericArguments().Select(x => GetFriendlyName(x)).ToArray()) + ">";
+            } else
+            {
+                int nesteeGenericsCount = type.GetGenericArguments().Length - type.DeclaringType.GetGenericArguments().Length;
+                bool nesteeHasGenerics = nesteeGenericsCount != 0;
+                tName = GetFriendlyName(type.DeclaringType, translations) + "+";
+                if (!nesteeHasGenerics)
+                    tName += type.Name;
+                else
+                {
+                    Type[] nesteeGenerics = new Type[nesteeGenericsCount];
+                    Type[] allGenericArgs = type.GetGenericArguments();
+                    for (int i = 0; i < nesteeGenericsCount; i++)
+                        nesteeGenerics[i] = allGenericArgs[(allGenericArgs.Length - nesteeGenericsCount) + i];
+                    tName += type.Name.Split('`')[0] + "<" + string.Join(", ", nesteeGenerics.Select(x => GetFriendlyName(x)).ToArray()) + ">";
+                }
+            }
+
+
+            return translations[type] = tName;
+        }
     }
 
     public static string GetFriendlyName(this Type type)

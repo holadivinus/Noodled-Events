@@ -24,7 +24,9 @@ namespace NoodledEvents
                 {
                     try
                     {
-                        _assemblyTypeName = $"{t.AssemblyQualifiedName.Split('`')[0]}`{t.GetGenericArguments().Length}, {t.Assembly}";
+                        if (!t.IsNested)
+                            _assemblyTypeName = $"{t.AssemblyQualifiedName.Split('`')[0]}`{t.GetGenericArguments().Length}, {t.Assembly}";
+                        else _assemblyTypeName = t.AssemblyQualifiedName;
                     }
                     catch (Exception e)
                     {

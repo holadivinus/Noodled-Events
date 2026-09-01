@@ -77,6 +77,7 @@ public class ObjectMethodCookBook : CookBook
                     descriptiveText.Clear();
                     descriptiveText.Add(t.Namespace, ".", t.GetFriendlyName(), ".", meth.Name);
 
+                    // make full name
                     var parames = meth.GetParameters();
                     if (parames.Length == 0) { descriptiveText.Add("()"); searchText.Add("()"); }
                     else
