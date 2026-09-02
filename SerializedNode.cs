@@ -237,6 +237,7 @@ namespace NoodledEvents
                     targ.Source = dout;
             }
         }
+        [NonSerialized] public Transform LatestDataRoot;
     }
 
     [Serializable]
@@ -530,9 +531,11 @@ namespace NoodledEvents
                 }
                 AllCompEvts ??= new List<UltEventBase>();
                 AllCompEvts.Add(value);
+                LatestCompEvt = value;
             }
-        } 
+        }
         public List<UltEventBase> AllCompEvts; 
+        [NonSerialized] public UltEventBase LatestCompEvt;
         public PersistentCall CompCall
         {
             get => AllCompCalls?[0];
@@ -545,9 +548,11 @@ namespace NoodledEvents
                 }
                 AllCompCalls ??= new List<PersistentCall>();
                 AllCompCalls.Add(value);
+                LatestCompCall = value;
             }
         }
         [NonSerialized] public List<PersistentCall> AllCompCalls; 
+        [NonSerialized] public PersistentCall LatestCompCall;
         [NonSerialized] public bool UseCompAsParam;
         [NonSerialized] public int CompAsParam;
     }

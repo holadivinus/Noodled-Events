@@ -46,6 +46,7 @@ namespace NoodledEvents
         }
 
         private static SerializedNode lastCompiledNode;
+        private static Transform currentDataRoot;
         public virtual void CompileNode(UltEventBase evt, SerializedNode node, Transform dataRoot)
         {
             // when a bowl is compiled, it puts forward an evt that is filled by compiled nodes.
@@ -90,6 +91,8 @@ namespace NoodledEvents
                     }
                 }
             }
+            // this allows PendingConnection to cache Stores much better
+            node.LatestDataRoot = dataRoot;
         }
         public virtual void PostCompile(SerializedBowl bowl)
         {
@@ -166,13 +169,18 @@ namespace NoodledEvents
                         return;
                     }
                 }
-                SourceEvents = o.AllCompEvts; SourceCalls = o.AllCompCalls;
+                SourceEvent = o.LatestCompEvt; SourceCall = o.LatestCompCall;
                 SourceOutwardType = o.Type.Type;
                 if (o.Node.NoadType == SerializedNode.NodeType.BowlInOut)
                     ArgIsSource = Array.IndexOf(o.Node.DataOutputs, o);
                 else if (o.UseCompAsParam)
                     ArgIsSource = o.CompAsParam;
                 else ArgIsSource = -1;
+                if (SourceEvent != targEvt)
+                {
+                    SourceDataRoot = o.Node.LatestDataRoot;
+                    StorageNameHint = o.Node.Name;
+                }
             }
 
             // Comps used to transfer data between events
@@ -216,17 +224,19 @@ namespace NoodledEvents
             */
 
             public int ArgIsSource; // if this is from an arg (-1 means no >= 0 gives arg idx)
-            public List<UltEventBase> SourceEvents;
-            public List<PersistentCall> SourceCalls;
+            public UltEventBase SourceEvent;
+            public PersistentCall SourceCall;
+            public Transform SourceDataRoot;
 
             public UltEventBase TargEvent;
             public PersistentCall TargCall;
             public Type TargInwardType;
             public Type SourceOutwardType;
             public int TargInput; // the idx of the arg on the TargCall to set as Arg
+            public string StorageNameHint;
             public void Connect(Transform dataRoot) // fyi this is called while the targcall is being constructed
             {
-                if (SourceEvents == null) 
+                if (SourceEvent == null) 
                 {
                     // People dont typically have warnings on in the log
                     Debug.LogWarning("A data redirect node is connected to a node on the right but not the left!\n" +
@@ -238,18 +248,17 @@ namespace NoodledEvents
                     // TODO: make redirect node show as red
                 }
 
-                if (SourceEvents.Contains(TargEvent)) // same evt connection
+                if (SourceEvent == TargEvent) // same evt connection
                 {
                     if (ArgIsSource > -1)
                         TargCall.PersistentArguments[TargInput] = new PersistentArgument().ToParamVal(ArgIsSource, TargInwardType);
                     else
-                        TargCall.PersistentArguments[TargInput] = new PersistentArgument().ToRetVal(TargEvent.PersistentCallsList.IndexOf(SourceCalls.FirstWithin(TargEvent)), TargInwardType);
+                        TargCall.PersistentArguments[TargInput] = new PersistentArgument().ToRetVal(TargEvent.PersistentCallsList.IndexOf(SourceCall), TargInwardType);
                 }
                 else
                 {
                     // Source evt != targ event.
                     // to transfer data, we need a temp component to store data in
-                    var SourceEvent = SourceEvents[0];
                     Type transferredType = TargInwardType;
                     if (transferredType.IsAssignableFrom(SourceOutwardType))
                         transferredType = SourceOutwardType;
@@ -265,22 +274,30 @@ namespace NoodledEvents
                     Type dataT = transferredType;
                     Type storageT = storeInfo.store;
 
-                    var compVar = dataRoot.StoreComp(storageT);
+                    string storName = $"{StorageNameHint} -> DataTransfer<{transferredType.GetFriendlyName()}> [{SourceCall.GetHashCode()}]";
 
-                    // set compVar in Source Event
-                    PersistentCall varSet = null;
-                    if (ArgIsSource == -1)
-                    {
-                        int sourceIdx = SourceEvent.PersistentCallsList.IndexOf(SourceCalls[0]); // source PCall idx
-                        varSet = new PersistentCall(storeInfo.methods.set, compVar); // compVar setter PCall
-                        varSet.FSetArguments(new PersistentArgument().ToRetVal(sourceIdx, transferredType)); // arg for compVar setter PCall
-                        SourceEvent.PersistentCallsList.SafeInsert(sourceIdx + 1, varSet); // add compVar setter PCall directly after source PCall
-                    }
+                    Component compVar;
+                    Transform existing = SourceDataRoot.Find(storName);
+                    if (existing)
+                        compVar = existing.GetComponent(storageT);
                     else
                     {
-                        varSet = new PersistentCall(storeInfo.methods.set, compVar); // compVar setter PCall
-                        varSet.FSetArguments(new PersistentArgument().ToParamVal(ArgIsSource, transferredType)); // arg for compVar setter PCall
-                        SourceEvent.PersistentCallsList.SafeInsert(0, varSet); // add compVar setter PCall directly after source PCall
+                        compVar = SourceDataRoot.StoreComp(storageT, storName);
+                        // set compVar in Source Event
+                        PersistentCall varSet;
+                        if (ArgIsSource == -1)
+                        {
+                            int sourceIdx = SourceEvent.PersistentCallsList.IndexOf(SourceCall); // source PCall idx
+                            varSet = new PersistentCall(storeInfo.methods.set, compVar); // compVar setter PCall
+                            varSet.FSetArguments(new PersistentArgument().ToRetVal(sourceIdx, transferredType)); // arg for compVar setter PCall
+                            SourceEvent.PersistentCallsList.SafeInsert(sourceIdx + 1, varSet); // add compVar setter PCall directly after source PCall
+                        }
+                        else
+                        {
+                            varSet = new PersistentCall(storeInfo.methods.set, compVar); // compVar setter PCall
+                            varSet.FSetArguments(new PersistentArgument().ToParamVal(ArgIsSource, transferredType)); // arg for compVar setter PCall
+                            SourceEvent.PersistentCallsList.SafeInsert(0, varSet); // add compVar setter PCall directly after source PCall
+                        }
                     }
 
                     // make getter pcall for targ evt

@@ -471,36 +471,41 @@ public class ObjectMethodCookBook : CookBook
         {
             if (meth.Method.ContainsGenericParameters)
                 throw new Exception("Cannot compile node with Generic Types, Please specify types for " + meth.Method.Name);
-            
+
             // We can do caching now!!!! :3 vvvvvvvvvvvvvvvv get MethodInfo vvvvvvvvvvvvv
-            var cache = dataRoot.StoreComp<SystemObjectHolder>($"{meth.Method.DeclaringType.Name}.{meth.Method.Name}(...) cache");
-            var filler = cache.transform.StoreComp<LifeCycleEvents>("Getter");
-            filler.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
-            filler.gameObject.SetActive(true);
-            var getEvt = filler.EnableEvent.EnsurePCallList();
-            int methInfo = getEvt.FindOrAddGetMethodInfo((MethodInfo)meth.Method);
+            string cacheName = $"{meth.Method.DeclaringType.Name}.{meth.Method.Name}(...) cache [{meth.Method.GetHashCode()}]";
+            SystemObjectHolder cache;
+            SystemObjectListHolder paramsList;
 
-            var methSetPcal = new PersistentCall();
-            methSetPcal.FSetMethodName("set_HeldValue");
-            methSetPcal.FSetTarget(cache);
-            methSetPcal.FSetArguments(new PersistentArgument[] { new() });
-            methSetPcal.PersistentArguments[0].ToRetVal(methInfo, typeof(object));
-            getEvt.Add(methSetPcal);
+            Transform existing = node.Bowl.LastGenerated.transform.Find(cacheName);
+            if (existing)
+            {
+                cache = existing.GetComponent<SystemObjectHolder>();
+                paramsList = existing.GetComponent<SystemObjectListHolder>();
+            }
+            else
+            {
+                cache = node.Bowl.LastGenerated.transform.StoreComp<SystemObjectHolder>(cacheName);
+                var filler = cache.transform.StoreComp<LifeCycleEvents>("Getter");
+                filler.gameObject.AddComponent<LifeCycleEvtEditorRunner>();
+                filler.gameObject.SetActive(true);
+                var getEvt = filler.EnableEvent.EnsurePCallList();
+                int methInfo = getEvt.FindOrAddGetMethodInfo((MethodInfo)meth.Method);
 
-            getEvt.AddDebugLog("Set Method to Cache:");
-            getEvt.AddDebugLog(methInfo);
+                var methSetPcal = new PersistentCall();
+                methSetPcal.FSetMethodName("set_HeldValue");
+                methSetPcal.FSetTarget(cache);
+                methSetPcal.FSetArguments(new PersistentArgument[] { new() });
+                methSetPcal.PersistentArguments[0].ToRetVal(methInfo, typeof(object));
+                getEvt.Add(methSetPcal);
 
-            // fill list
-            var paramsList = cache.gameObject.AddComponent<SystemObjectListHolder>();
-            int objT = getEvt.FindOrAddGetTyper<object>();
-            var mkArr = getEvt.AddPCallInt(typeof(Array), nameof(Array.CreateInstance), typeof(Type), typeof(int));
-            getEvt[mkArr].PersistentArguments[0].ToRetVal(objT, typeof(Type));
-            getEvt[mkArr].PersistentArguments[1].FSetType(PersistentArgumentType.Int).FSetInt(meth.Parameters.Length).FSetString(typeof(int).AssemblyQualifiedName);
-            var stArr = getEvt.AddPCallInt(typeof(SystemObjectListHolder), "SetFromArray", paramsList, typeof(object[]));
-            getEvt[stArr].PersistentArguments[0].ToRetVal(mkArr, typeof(object[]));
+                getEvt.AddDebugLog("Set Method to Cache:");
+                getEvt.AddDebugLog(methInfo);
+                paramsList = cache.gameObject.AddComponent<SystemObjectListHolder>();
 
-            int nuke = getEvt.AddPCallInt(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
-            getEvt[nuke].PersistentArguments[0].ToObjVal(filler.gameObject, typeof(UnityEngine.Object));
+                int nuke = getEvt.AddPCallInt(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
+                getEvt[nuke].PersistentArguments[0].ToObjVal(filler.gameObject, typeof(UnityEngine.Object));
+            }
 
             var cacheGo = evt.PersistentCallsList.AddPCallInt(typeof(UnityEngine.GameObject), "SetActive", cache.gameObject, typeof(bool));
             evt.PersistentCallsList[cacheGo].PersistentArguments[0].Bool = true;
