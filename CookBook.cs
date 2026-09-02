@@ -286,11 +286,20 @@ namespace NoodledEvents
                     // make getter pcall for targ evt
                     var getPCall = new PersistentCall(storeInfo.methods.get, compVar);
 
-                    // add the getter pcall
-                    TargEvent.PersistentCallsList.Add(getPCall);
+                    int lateConnect = TargEvent.PersistentCallsList.IndexOf(TargCall);
 
-                    // make targcall ref the gotten value (remember, targcall is under construction rn so its gonna be added last)
-                    TargCall.PersistentArguments[TargInput] = new PersistentArgument().ToRetVal(TargEvent.PersistentCallsList.Count - 1, TargInwardType);
+                    if (lateConnect == -1)
+                    {
+                        // add the getter pcall
+                        TargEvent.PersistentCallsList.Add(getPCall);
+
+                        // make targcall ref the gotten value (remember, targcall is under construction rn so its gonna be added last)
+                        TargCall.PersistentArguments[TargInput] = new PersistentArgument().ToRetVal(TargEvent.PersistentCallsList.Count - 1, TargInwardType);
+                    } else
+                    {
+                        TargEvent.PersistentCallsList.SafeInsert(lateConnect, getPCall);
+                        TargCall.PersistentArguments[TargInput] = new PersistentArgument().ToRetVal(lateConnect, TargInwardType);
+                    }
 
                     return;
                 }

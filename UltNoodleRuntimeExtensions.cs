@@ -505,13 +505,13 @@ public static class UltNoodleRuntimeExtensions
     }
     public static bool DebugLogsActive = false;
     public static SerializedNode CurrentNode;
-    public static void AddDebugLog(this List<PersistentCall> list, int retVal, bool useJson = false)
+    public static void AddDebugLog(this List<PersistentCall> list, object retVal, bool useJson = false, UltEventBase evt = null, Transform dr = null)
     {
         if (!DebugLogsActive && !CurrentNode.ForceDebugLogs) return;
         if (useJson)
         {
             var jsonSerialize = new PersistentCall(JsonUtilitySeserializeMethod, null);
-            jsonSerialize.PersistentArguments[0].ToRetVal(retVal, typeof(object));
+            jsonSerialize.PersistentArguments[0].ToRetVal((int)retVal, typeof(object));
             list.Add(jsonSerialize);
             var dbg2 = new PersistentCall(typeof(Debug).GetMethod("Log", new Type[] { typeof(object) }), null);
             dbg2.PersistentArguments[0].ToRetVal(list.Count - 1, typeof(object));
@@ -520,7 +520,10 @@ public static class UltNoodleRuntimeExtensions
         }
 
         var dbg = new PersistentCall(typeof(Debug).GetMethod("Log", new Type[] { typeof(object) }), null);
-        dbg.PersistentArguments[0].ToRetVal(retVal, typeof(object));
+        if (retVal is int i)
+            dbg.PersistentArguments[0].ToRetVal(i, typeof(object));
+        else if (retVal is NoodleDataInput @in)
+            @in.QuickCompile(evt, dbg, 0, dr);
         list.Add(dbg);
     }
     public static void AddDebugLog(this List<PersistentCall> list, string str)
@@ -664,9 +667,7 @@ public static class TypeTranslator
         {
             string tName;
 
-            Debug.Log(type.Name);
-            Debug.Log(type.Assembly);
-            if (!type.IsGenericType)
+            if (!type.IsGenericType) 
                 tName = type.Name;
             else if (!type.IsNested)
             {

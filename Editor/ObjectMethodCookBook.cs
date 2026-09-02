@@ -508,15 +508,15 @@ public class ObjectMethodCookBook : CookBook
             // gotta fill this, hopefully cam says yes
             // vvvvvvvvvvvvvvvvv fill ParamArray vvvvvvvvvvvvvvv
 
+            var resetList = new PersistentCall(typeof(SystemObjectListHolder).GetMethod("Clear"), paramsList);
+            evt.PersistentCallsList.Add(resetList);
+
             var paramz = node.DataInputs.Skip(meth.Method.NeedsInstance() ? 1 : 0);
-            int i = 0;  
             foreach (var p in paramz)
             {
-                var addP = new PersistentCall(typeof(SystemObjectListHolder).GetMethod("Set", new Type[] { typeof(object), typeof(int) }), paramsList);
+                var addP = new PersistentCall(typeof(SystemObjectListHolder).GetMethod("Add", new Type[] { typeof(object) }), paramsList);
                 p.QuickCompile(typeof(object), evt, addP, 0, dataRoot);
-                addP.PersistentArguments[1].Int = i;
                 evt.PersistentCallsList.Add(addP);
-                i++;
             }
             var paramArrPcal = new PersistentCall();
             paramArrPcal.FSetMethodName("ToArray");
@@ -533,6 +533,11 @@ public class ObjectMethodCookBook : CookBook
             evt.PersistentCallsList.AddDebugLog("Got Method from Cache:");
             evt.PersistentCallsList.AddDebugLog(methGet);
 
+            if (meth.Method.NeedsInstance())
+            {
+                evt.PersistentCallsList.AddDebugLog("Invoking on obj:");
+                evt.PersistentCallsList.AddDebugLog(node.DataInputs[0], evt:evt, dr:dataRoot);
+            }
             var finInvok = new PersistentCall(typeof(Reflectors).GetMethod("Invoke", (BindingFlags)60, null, new Type[] { typeof(MethodInfo), typeof(object), typeof(object[]) }, null), null);
             finInvok.PersistentArguments[0].ToRetVal(methGet, typeof(MethodInfo));
             if (!meth.Method.NeedsInstance())

@@ -164,16 +164,18 @@ public class ObjectFieldCookBook : CookBook
             if (setter)
             {
                 int setCall = evt.PersistentCallsList.AddPCall(typeof(Reflectors), nameof(Reflectors.SetFieldValue), typeof(FieldInfo), typeof(object), typeof(object));
+                var pcall = evt.PersistentCallsList[setCall];
                 evt.PersistentCallsList[setCall].PersistentArguments[0].ToRetVal(filGet, typeof(FieldInfo));
-                node.DataInputs[0].QuickCompile(evt, evt.PersistentCallsList[setCall], 1, dataRoot);
-                node.DataInputs[1].QuickCompile(evt, evt.PersistentCallsList[setCall], 2, dataRoot);
+                node.DataInputs[0].QuickCompile(evt, pcall, 1, dataRoot);
+                node.DataInputs[1].QuickCompile(evt, pcall, 2, dataRoot);
             } else
             {
                 int getCall = evt.PersistentCallsList.AddPCall(typeof(Reflectors), nameof(Reflectors.GetFieldValue), typeof(FieldInfo), typeof(object));
+                var pcall = evt.PersistentCallsList[getCall];
                 evt.PersistentCallsList[getCall].PersistentArguments[0].ToRetVal(filGet, typeof(FieldInfo));
-                node.DataInputs[0].QuickCompile(evt, evt.PersistentCallsList[getCall], 1, dataRoot);
+                node.DataInputs[0].QuickCompile(evt, pcall, 1, dataRoot);
                 node.DataOutputs[0].CompEvt = evt;
-                node.DataOutputs[0].CompCall = evt.PersistentCallsList[getCall];
+                node.DataOutputs[0].CompCall = pcall;
             }
 
             node.CompileNext(evt, dataRoot);

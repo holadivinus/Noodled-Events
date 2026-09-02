@@ -1,5 +1,6 @@
 ﻿#if UNITY_EDITOR
 using NoodledEvents;
+using SLZ.Marrow;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -47,7 +48,7 @@ public class LoopsCookBook : CookBook
     {
         base.CompileNode(evt, node, dataRoot);
         if (evt.PersistentCallsList == null) evt.FSetPCalls(new());
-
+        
         // Loops take this structure:
         // root/LoopType/Loop)#)#)
         // root/LoopType/Done
@@ -73,7 +74,7 @@ public class LoopsCookBook : CookBook
                 if (node.FlowOutputs[0].Target != null)
                     node.FlowOutputs[0].Target.Node.Book.CompileNode(loopEvt.Event, node.FlowOutputs[0].Target.Node, loopEvt.transform);
                 if (node.FlowOutputs[1].Target != null)
-                    node.FlowOutputs[1].Target.Node.Book.CompileNode(loopEvt.Event, node.FlowOutputs[1].Target.Node, loopEvt.transform);
+                    node.FlowOutputs[1].Target.Node.Book.CompileNode(doneEvt.Event, node.FlowOutputs[1].Target.Node, doneEvt.transform);
                 break;
             }
             case "for":

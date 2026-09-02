@@ -464,9 +464,9 @@ public class CommonsCookBook : CookBook
                     // embedded mode:
                     if (node.DataInputs.Length == 2 && node.DataInputs[1].DefaultBoolValue)
                     {
-                        // is embedded - place at root
+                        // is embedded - place at root if dataroot disabled
 
-                        var asyncEvt = node.Bowl.LastGenerated.transform.StoreComp<DelayedUltEventHolder>("Embedded Async Event");
+                        var asyncEvt = (dataRoot.gameObject.activeSelf ? dataRoot : node.Bowl.LastGenerated.transform).StoreComp<DelayedUltEventHolder>("Embedded Async Event");
                         asyncEvt.gameObject.SetActive(true);
 
                         if (node.DataInputs[0].Source == null) asyncEvt.Delay = node.DataInputs[0].DefaultFloatValue;
@@ -580,120 +580,132 @@ public class CommonsCookBook : CookBook
             case "add_floats":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Add", typeof(float), typeof(float));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "mul_floats":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Multiply", typeof(float), typeof(float));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "div_floats":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Divide", typeof(float), typeof(float));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "sub_floats":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Subtract", typeof(float), typeof(float));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "greater":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "GreaterThan", typeof(float), typeof(float));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "lesser":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "LessThan", typeof(float), typeof(float));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "add_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Add", typeof(int), typeof(int));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "mul_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Multiply", typeof(int), typeof(int));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "div_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Divide", typeof(int), typeof(int));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "sub_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "Subtract", typeof(int), typeof(int));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "greater_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "GreaterThan", typeof(int), typeof(int));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
             case "lesser_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCall(typeof(Operators), "LessThan", typeof(int), typeof(int));
+                    var pcall = evt.PersistentCallsList[aIdx];
                     node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
                     node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[aIdx];
+                    node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
                 }
                 return;
