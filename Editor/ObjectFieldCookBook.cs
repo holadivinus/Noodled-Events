@@ -137,11 +137,11 @@ public class ObjectFieldCookBook : CookBook
             var fetchEvt = fetcher.EnableEvent.PersistentCallsList;
 
             // enable cache
-            int enabler = evt.PersistentCallsList.AddPCall(typeof(GameObject), "SetActive", fieldInfoStor.gameObject, typeof(bool));
+            int enabler = evt.PersistentCallsList.AddPCallInt(typeof(GameObject), "SetActive", fieldInfoStor.gameObject, typeof(bool));
             evt.PersistentCallsList[enabler].PersistentArguments[0].Bool = true;
 
             int decTyp = fetchEvt.FindOrAddGetTyper(field.Field.DeclaringType);
-            int getFiel = fetchEvt.AddPCall(typeof(Reflectors), nameof(Reflectors.GetField), typeof(Type), typeof(string));
+            int getFiel = fetchEvt.AddPCallInt(typeof(Reflectors), nameof(Reflectors.GetField), typeof(Type), typeof(string));
             fetchEvt[getFiel].PersistentArguments[0].ToRetVal(decTyp, typeof(Type));
             fetchEvt[getFiel].PersistentArguments[1].FSetType(PersistentArgumentType.String).FSetString(field.Field.Name);
 
@@ -152,7 +152,7 @@ public class ObjectFieldCookBook : CookBook
             methSetPcal.PersistentArguments[0].ToRetVal(getFiel, typeof(object));
             fetchEvt.Add(methSetPcal);
 
-            int nuke = fetchEvt.AddPCall(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
+            int nuke = fetchEvt.AddPCallInt(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
             fetchEvt[nuke].PersistentArguments[0].ToObjVal(fetcher.gameObject, typeof(UnityEngine.Object));
 
             var fielGetPcal = new PersistentCall();
@@ -163,14 +163,14 @@ public class ObjectFieldCookBook : CookBook
 
             if (setter)
             {
-                int setCall = evt.PersistentCallsList.AddPCall(typeof(Reflectors), nameof(Reflectors.SetFieldValue), typeof(FieldInfo), typeof(object), typeof(object));
+                int setCall = evt.PersistentCallsList.AddPCallInt(typeof(Reflectors), nameof(Reflectors.SetFieldValue), typeof(FieldInfo), typeof(object), typeof(object));
                 var pcall = evt.PersistentCallsList[setCall];
                 evt.PersistentCallsList[setCall].PersistentArguments[0].ToRetVal(filGet, typeof(FieldInfo));
                 node.DataInputs[0].QuickCompile(evt, pcall, 1, dataRoot);
                 node.DataInputs[1].QuickCompile(evt, pcall, 2, dataRoot);
             } else
             {
-                int getCall = evt.PersistentCallsList.AddPCall(typeof(Reflectors), nameof(Reflectors.GetFieldValue), typeof(FieldInfo), typeof(object));
+                int getCall = evt.PersistentCallsList.AddPCallInt(typeof(Reflectors), nameof(Reflectors.GetFieldValue), typeof(FieldInfo), typeof(object));
                 var pcall = evt.PersistentCallsList[getCall];
                 evt.PersistentCallsList[getCall].PersistentArguments[0].ToRetVal(filGet, typeof(FieldInfo));
                 node.DataInputs[0].QuickCompile(evt, pcall, 1, dataRoot);

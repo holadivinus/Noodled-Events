@@ -301,13 +301,13 @@ public class ObjectMethodCookBook : CookBook
                         
                         int fakeID;
                         {
-                            int mkJson = evt.PersistentCallsList.AddPCall(typeof(JsonUtility), "ToJson", typeof(object));
+                            int mkJson = evt.PersistentCallsList.AddPCallInt(typeof(JsonUtility), "ToJson", typeof(object));
                             evt.PersistentCallsList[mkJson].PersistentArguments[0].ToObjVal(fakeVar, typeof(object));
-                            int cutStart = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                            int cutStart = evt.PersistentCallsList.AddPCallInt(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
                             evt.PersistentCallsList[cutStart].PersistentArguments[0].ToRetVal(mkJson, typeof(string));
                             evt.PersistentCallsList[cutStart].PersistentArguments[1].String = "{\"heldValue\":{";
                             evt.PersistentCallsList[cutStart].PersistentArguments[2].String = string.Empty;
-                            int cutEnd = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                            int cutEnd = evt.PersistentCallsList.AddPCallInt(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
                             evt.PersistentCallsList[cutEnd].PersistentArguments[0].ToRetVal(cutStart, typeof(string));
                             evt.PersistentCallsList[cutEnd].PersistentArguments[1].String = "}}";
                             evt.PersistentCallsList[cutEnd].PersistentArguments[2].String = string.Empty;
@@ -321,13 +321,13 @@ public class ObjectMethodCookBook : CookBook
 
                         int realID;
                         {
-                            int mkJson = evt.PersistentCallsList.AddPCall(typeof(JsonUtility), "ToJson", typeof(object));
+                            int mkJson = evt.PersistentCallsList.AddPCallInt(typeof(JsonUtility), "ToJson", typeof(object));
                             evt.PersistentCallsList[mkJson].PersistentArguments[0].ToObjVal(fakeVar, typeof(object));
-                            int cutStart = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                            int cutStart = evt.PersistentCallsList.AddPCallInt(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
                             evt.PersistentCallsList[cutStart].PersistentArguments[0].ToRetVal(mkJson, typeof(string));
                             evt.PersistentCallsList[cutStart].PersistentArguments[1].String = "{\"heldValue\":{";
                             evt.PersistentCallsList[cutStart].PersistentArguments[2].String = string.Empty;
-                            int cutEnd = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                            int cutEnd = evt.PersistentCallsList.AddPCallInt(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
                             evt.PersistentCallsList[cutEnd].PersistentArguments[0].ToRetVal(cutStart, typeof(string));
                             evt.PersistentCallsList[cutEnd].PersistentArguments[1].String = "}}";
                             evt.PersistentCallsList[cutEnd].PersistentArguments[2].String = string.Empty;
@@ -349,7 +349,7 @@ public class ObjectMethodCookBook : CookBook
                                     toJson.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = comp;
                                     evt.PersistentCallsList.Add(toJson);
                                     // Replace old ID with new 
-                                    var replaceIDcall = evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
+                                    var replaceIDcall = evt.PersistentCallsList.AddPCallInt(typeof(Accessors), nameof(Accessors.Replace), typeof(string), typeof(string), typeof(string));
                                     evt.PersistentCallsList[replaceIDcall].FSetArguments(
                                         new PersistentArgument().ToRetVal(evt.PersistentCallsList.Count - 2, typeof(string)),
                                         new PersistentArgument().ToRetVal(fakeID, typeof(string)),
@@ -493,16 +493,16 @@ public class ObjectMethodCookBook : CookBook
             // fill list
             var paramsList = cache.gameObject.AddComponent<SystemObjectListHolder>();
             int objT = getEvt.FindOrAddGetTyper<object>();
-            var mkArr = getEvt.AddPCall(typeof(Array), nameof(Array.CreateInstance), typeof(Type), typeof(int));
+            var mkArr = getEvt.AddPCallInt(typeof(Array), nameof(Array.CreateInstance), typeof(Type), typeof(int));
             getEvt[mkArr].PersistentArguments[0].ToRetVal(objT, typeof(Type));
             getEvt[mkArr].PersistentArguments[1].FSetType(PersistentArgumentType.Int).FSetInt(meth.Parameters.Length).FSetString(typeof(int).AssemblyQualifiedName);
-            var stArr = getEvt.AddPCall(typeof(SystemObjectListHolder), "SetFromArray", paramsList, typeof(object[]));
+            var stArr = getEvt.AddPCallInt(typeof(SystemObjectListHolder), "SetFromArray", paramsList, typeof(object[]));
             getEvt[stArr].PersistentArguments[0].ToRetVal(mkArr, typeof(object[]));
 
-            int nuke = getEvt.AddPCall(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
+            int nuke = getEvt.AddPCallInt(typeof(UnityEngine.Object), "DestroyImmediate", typeof(UnityEngine.Object));
             getEvt[nuke].PersistentArguments[0].ToObjVal(filler.gameObject, typeof(UnityEngine.Object));
 
-            var cacheGo = evt.PersistentCallsList.AddPCall(typeof(UnityEngine.GameObject), "SetActive", cache.gameObject, typeof(bool));
+            var cacheGo = evt.PersistentCallsList.AddPCallInt(typeof(UnityEngine.GameObject), "SetActive", cache.gameObject, typeof(bool));
             evt.PersistentCallsList[cacheGo].PersistentArguments[0].Bool = true;
 
             // gotta fill this, hopefully cam says yes
@@ -532,7 +532,7 @@ public class ObjectMethodCookBook : CookBook
 
             evt.PersistentCallsList.AddDebugLog("Got Method from Cache:");
             evt.PersistentCallsList.AddDebugLog(methGet);
-
+            
             if (meth.Method.NeedsInstance())
             {
                 evt.PersistentCallsList.AddDebugLog("Invoking on obj:");
@@ -555,7 +555,7 @@ public class ObjectMethodCookBook : CookBook
             }
             for (; c < node.DataOutputs.Length; c++)
             {
-                var getIt = evt.PersistentCallsList[evt.PersistentCallsList.AddPCall(typeof(Accessors), nameof(Accessors.GetArrayElement), typeof(Array), typeof(int))];
+                var getIt = evt.PersistentCallsList[evt.PersistentCallsList.AddPCallInt(typeof(Accessors), nameof(Accessors.GetArrayElement), typeof(Array), typeof(int))];
                 getIt.PersistentArguments[0].ToRetVal(paramArr, typeof(Array));
                 int pNum = Array.IndexOf(node.DataInputs, node.DataInputs.FirstOrDefault(di => di.Name == node.DataOutputs[c].Name));
                 if (meth.Method.NeedsInstance()) pNum--;

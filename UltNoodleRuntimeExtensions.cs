@@ -402,9 +402,13 @@ public static class UltNoodleRuntimeExtensions
         list.Add(arrCreateCall);
         return list.Count - 1;
     }
-    public static int AddPCall(this List<PersistentCall> list, Type t, string methodName, params Type[] paramz)
-        => AddPCall(list, t, methodName, null, paramz);
-    public static int AddPCall(this List<PersistentCall> list, Type t, string methodName, UnityEngine.Object targ, params Type[] paramz)
+    public static PersistentCall AddPCall(this List<PersistentCall> list, Type t, string methodName, params Type[] paramz)
+        => list[AddPCallInt(list, t, methodName, paramz)];
+    public static PersistentCall AddPCall(this List<PersistentCall> list, Type t, string methodName, UnityEngine.Object targ, params Type[] paramz)
+        => list[AddPCallInt(list, t, methodName, targ, paramz)];
+    public static int AddPCallInt(this List<PersistentCall> list, Type t, string methodName, params Type[] paramz)
+        => AddPCallInt(list, t, methodName, null, paramz);
+    public static int AddPCallInt(this List<PersistentCall> list, Type t, string methodName, UnityEngine.Object targ, params Type[] paramz)
     {
         MethodInfo m = t.GetMethod(methodName, (BindingFlags)60, null, paramz, null);
 
@@ -446,7 +450,7 @@ public static class UltNoodleRuntimeExtensions
             typeGenericsArr = list.FindOrAddGetTypeArr(typeGenerics);
         else typeGenericsArr = -1;
 
-            var pc = list.AddPCall(typeof(Reflectors), nameof(Reflectors.GetMethod), typeof(Type), typeof(string), typeof(Type[]), typeof(Type[]));
+            var pc = list.AddPCallInt(typeof(Reflectors), nameof(Reflectors.GetMethod), typeof(Type), typeof(string), typeof(Type[]), typeof(Type[]));
         list[pc].PersistentArguments[0].ToRetVal(declaringType, typeof(Type));
         list[pc].PersistentArguments[1].FSetString(methodName);
         list[pc].PersistentArguments[2].ToRetVal(paramArr, typeof(Type[]));
@@ -465,7 +469,7 @@ public static class UltNoodleRuntimeExtensions
     }
     public static int AddGetFieldInfo(this List<PersistentCall> list, int declarer, string fieldName)
     {
-        var pc = list.AddPCall(typeof(Reflectors), nameof(Reflectors.GetField), typeof(Type), typeof(string));
+        var pc = list.AddPCallInt(typeof(Reflectors), nameof(Reflectors.GetField), typeof(Type), typeof(string));
         list[pc].PersistentArguments[0].ToRetVal(declarer, typeof(Type));
         list[pc].PersistentArguments[1].ToRetVal(declarer, typeof(string));
         return list.Count - 1;
@@ -476,7 +480,7 @@ public static class UltNoodleRuntimeExtensions
         {
             case int i:
                 {
-                    var setCall = list.AddPCall(typeof(Accessors), "SetArrayElement", typeof(Array), typeof(int), typeof(object));
+                    var setCall = list.AddPCallInt(typeof(Accessors), "SetArrayElement", typeof(Array), typeof(int), typeof(object));
                     list[setCall].PersistentArguments[0].ToRetVal(array, typeof(Array));
                     list[setCall].PersistentArguments[1].FSetInt(idx);
                     list[setCall].PersistentArguments[2].ToRetVal(i, typeof(object));
@@ -497,7 +501,7 @@ public static class UltNoodleRuntimeExtensions
     }
     public static void AddArraySet(this List<PersistentCall> list, int array, PersistentArgument @const, int idx)
     {
-        var setCall = list.AddPCall(typeof(Accessors), "SetArrayElement", typeof(Array), typeof(int), typeof(object));
+        var setCall = list.AddPCallInt(typeof(Accessors), "SetArrayElement", typeof(Array), typeof(int), typeof(object));
         list[setCall].PersistentArguments[0].ToRetVal(array, typeof(Array));
         list[setCall].PersistentArguments[1].FSetInt(idx);
         list[setCall].PersistentArguments[2] = @const;
@@ -558,7 +562,7 @@ public static class UltNoodleRuntimeExtensions
             }
         }
 
-        var invok = list.AddPCall(typeof(Reflectors), nameof(Reflectors.Invoke), typeof(MethodInfo), typeof(object), typeof(object[]));
+        var invok = list.AddPCallInt(typeof(Reflectors), nameof(Reflectors.Invoke), typeof(MethodInfo), typeof(object), typeof(object[]));
         list[invok].PersistentArguments[0].ToRetVal(methodIdx, typeof(MethodInfo));
         if (objIdx is int j)
             list[invok].PersistentArguments[1].ToRetVal(j, typeof(object));

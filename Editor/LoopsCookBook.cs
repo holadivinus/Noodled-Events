@@ -213,10 +213,10 @@ public class LoopsCookBook : CookBook
                         var iterList = dataRoot.StoreComp<SystemObjectListHolder>($"SLZ_Foreach in [{node.DataInputs[0].Source.Node.Name}]");
                         iterList.gameObject.SetActive(true);
 
-                        int setArr = evt.PersistentCallsList.AddPCall(typeof(SystemObjectListHolder), "SetFromArray", iterList, typeof(Array));
+                        int setArr = evt.PersistentCallsList.AddPCallInt(typeof(SystemObjectListHolder), "SetFromArray", iterList, typeof(Array));
                         node.DataInputs[0].QuickCompile(evt, setArr, 0, iterList.transform);
 
-                        int forEachEvt = evt.PersistentCallsList.AddPCall(typeof(SystemObjectListHolder), "ForEachEvent", iterList);
+                        int forEachEvt = evt.PersistentCallsList.AddPCallInt(typeof(SystemObjectListHolder), "ForEachEvent", iterList);
 
                         iterList.forItemEvent = new();
                         node.DataOutputs[0].CompEvt = iterList.forItemEvent;
