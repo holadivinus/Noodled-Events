@@ -3,6 +3,7 @@ using NoodledEvents;
 using SLZ.Marrow;
 using SLZ.Marrow.Pool;
 using SLZ.Marrow.Utilities;
+using SLZ.VRMK;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -165,39 +166,39 @@ public class CommonsCookBook : CookBook
         #endregion
 
         #region MARROW
-        allDefs.Add(IfDef = new NodeDef(this, "player.LocalRigManager",
+        allDefs.Add(new NodeDef(this, "player.LocalRigManager",
             inputs: () => new[] { new Pin("Exec"), },
             outputs: () => new[] { new Pin("Got"), new Pin("LocalPlayer Rig", typeof(RigManager)) },
             bookTag: "local_rig_manager"));
-        allDefs.Add(IfDef = new NodeDef(this, "player.GetControllerRig",
+        allDefs.Add(new NodeDef(this, "player.GetControllerRig",
             inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
             outputs: () => new[] { new Pin("Got"), new Pin("Controller Rig", typeof(ControllerRig)) },
             bookTag: "get_controller_rig"));
-        allDefs.Add(IfDef = new NodeDef(this, "player.GetHealth",
+        allDefs.Add(new NodeDef(this, "player.GetHealth",
             inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
             outputs: () => new[] { new Pin("Got"), new Pin("Health", typeof(Player_Health)) },
             bookTag: "get_health"));
-        allDefs.Add(IfDef = new NodeDef(this, "player.GetGrips",
+        allDefs.Add(new NodeDef(this, "player.GetGrips",
             inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
             outputs: () => new[] { new Pin("Got"), new Pin("Grips", typeof(Grip[])) },
             bookTag: "get_grips"));
-        allDefs.Add(IfDef = new NodeDef(this, "player.GetInventorySlots",
+        allDefs.Add(new NodeDef(this, "player.GetInventorySlots",
             inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
             outputs: () => new[] { new Pin("Got"), new Pin("Inventory", typeof(InventorySlotReceiver[])) },
             bookTag: "get_inventory"));
-        allDefs.Add(IfDef = new NodeDef(this, "player.GetLeftHand",
+        allDefs.Add(new NodeDef(this, "player.GetLeftHand",
             inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
             outputs: () => new[] { new Pin("Got"), new Pin("Left Hand", typeof(Hand)) },
             bookTag: "get_LeftHand"));
-        allDefs.Add(IfDef = new NodeDef(this, "player.GetRightHand",
+        allDefs.Add(new NodeDef(this, "player.GetRightHand",
             inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)) },
             outputs: () => new[] { new Pin("Got"), new Pin("Right Hand", typeof(Hand)) },
             bookTag: "get_RightHand"));
-        allDefs.Add(IfDef = new NodeDef(this, "player.GetSkeletonRigidbody",
+        allDefs.Add(new NodeDef(this, "player.GetSkeletonRigidbody",
             inputs: () => new[] { new Pin("Exec"), new Pin("Player/Rig", typeof(RigManager)), new Pin("Skeleton Rigidbody", typeof(RigRigidBodies), @const:true) },
             outputs: () => new[] { new Pin("Got"), new Pin("mr. body", typeof(Rigidbody)) },
             bookTag: "get_rig_rigidbody"));
-        
+
         #endregion
 
         progressCallback.Invoke(allDefs, 1);
