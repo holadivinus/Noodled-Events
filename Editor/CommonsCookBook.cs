@@ -145,15 +145,24 @@ public class CommonsCookBook : CookBook
         }
 
         // Saved Sys.String vars
+        allDefs.Add(new NodeDef(this, "vars.has_saved_string_var",
+            inputs: () => new[] { new Pin("Exec"), new Pin("Var Name", typeof(string)) },
+            outputs: () => new[] { new Pin("done"), new Pin("Has", typeof(bool)) },
+            bookTag: "has_saved_string_var"
+            )); 
         allDefs.Add(new NodeDef(this, "vars.set_saved_string_var",
-            inputs: () => new[] { new Pin("Exec"), new Pin("Var Name", typeof(string), @const: true), new Pin("save data", typeof(string)) },
+            inputs: () => new[] { new Pin("Exec"), new Pin("Var Name", typeof(string)), new Pin("save data", typeof(string)) },
             outputs: () => new[] { new Pin("done") },
             bookTag: "set_saved_string_var"
             ));
         allDefs.Add(new NodeDef(this, "vars.get_saved_string_var",
-                inputs: () => new[] { new Pin("Exec"), new Pin("Var Name", typeof(string), @const: true) },
+                inputs: () => new[] { new Pin("Exec"), new Pin("Var Name", typeof(string)) },
                 outputs: () => new[] { new Pin("done"), new Pin("save data", typeof(string)) },
                 bookTag: "get_saved_string_var"));
+        allDefs.Add(new NodeDef(this, "vars.get_or_init_saved_string_var",
+               inputs: () => new[] { new Pin("Exec"), new Pin("Var Name", typeof(string)), new Pin("Default/Init Value", typeof(string)) },
+               outputs: () => new[] { new Pin("done"), new Pin("save data", typeof(string)) },
+               bookTag: "get_or_init_saved_string_var"));
         #endregion
 
         #region ASYNC
@@ -857,9 +866,8 @@ public class CommonsCookBook : CookBook
                     // autoconvert?
                     throw new NotSupportedException("get_global_SystemObject_var is no longer supported");
                 }
-            case "set_saved_string_var":
+            case "has_saved_string_var":
                 {
-                    // kys
                     evt.PersistentCallsList.Add(MakeCall("SLZ.Bonelab.SaveData.DataManager, Assembly-CSharp, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null.get_ActiveSave"));
                     int activeSave = evt.PersistentCallsList.Count - 1;
                     int saveT = evt.PersistentCallsList.FindOrAddGetTyper("SLZ.Bonelab.SaveData.Save, Assembly-CSharp");
@@ -868,17 +876,30 @@ public class CommonsCookBook : CookBook
                     int progression = evt.PersistentCallsList.AddRunMethod(getProgMeth, activeSave);
                     int getLevelState = evt.PersistentCallsList.FindOrAddGetMethodInfo(progT, "get_LevelState", new Type[] { }, new Type[] { });
                     int levelState = evt.PersistentCallsList.AddRunMethod(getLevelState, progression);
-                    int savedDict = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, Dictionary<string, System.Object>>).GetMethod("get_Item", (BindingFlags)60), levelState, new PersistentArgument(typeof(string)) { String = "G114" });
+                    int savedDict = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, Dictionary<string, object>>).GetMethod("get_Item", (BindingFlags)60), levelState, new PersistentArgument(typeof(string)) { String = "G114" });
+                    // we now have the data dict
+                    int run = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, object>).GetMethod("ContainsKey", (BindingFlags)60), savedDict, node.DataInputs[0]);
+                    node.DataOutputs[0].CompEvt = evt;
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[run];
+                }
+                node.CompileNext(evt, dataRoot);
+                break;
+            case "set_saved_string_var":
+                {
+                    
+                    evt.PersistentCallsList.Add(MakeCall("SLZ.Bonelab.SaveData.DataManager, Assembly-CSharp, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null.get_ActiveSave"));
+                    int activeSave = evt.PersistentCallsList.Count - 1;
+                    int saveT = evt.PersistentCallsList.FindOrAddGetTyper("SLZ.Bonelab.SaveData.Save, Assembly-CSharp");
+                    int progT = evt.PersistentCallsList.FindOrAddGetTyper("SLZ.Bonelab.SaveData.PlayerProgression, Assembly-CSharp");
+                    int getProgMeth = evt.PersistentCallsList.FindOrAddGetMethodInfo(saveT, "get_Progression", new Type[] { }, new Type[] { });
+                    int progression = evt.PersistentCallsList.AddRunMethod(getProgMeth, activeSave);
+                    int getLevelState = evt.PersistentCallsList.FindOrAddGetMethodInfo(progT, "get_LevelState", new Type[] { }, new Type[] { });
+                    int levelState = evt.PersistentCallsList.AddRunMethod(getLevelState, progression);
+                    int savedDict = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, Dictionary<string, object>>).GetMethod("get_Item", (BindingFlags)60), levelState, new PersistentArgument(typeof(string)) { String = "G114" });
                     // we now have the data dict
 
-                    if (node.DataInputs[1].Source == null)
-                        evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, System.Object>).GetMethod("set_Item"), savedDict, new PersistentArgument(typeof(string)) { String = node.DataInputs[0].DefaultStringValue }, new PersistentArgument(typeof(string)) { String = node.DataInputs[1].DefaultStringValue });
-                    else
-                    {
-                        if (node.DataInputs[1].Source.CompEvt != evt) throw new Exception("Can't transfer data for saved vars! (todo)");
-                        if (node.DataInputs[1].Source.UseCompAsParam) throw new Exception("Can't use event params for saved vars! (todo)");
-                        evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, System.Object>).GetMethod("set_Item"), savedDict, new PersistentArgument(typeof(string)) { String = node.DataInputs[0].DefaultStringValue }, evt.PersistentCallsList.IndexOf(node.DataInputs[1].Source.CompCall));
-                    }
+
+                    evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, object>).GetMethod("set_Item"), savedDict, node.DataInputs[0], node.DataInputs[1]);
 
 
                     int saveFlag = evt.PersistentCallsList.FindOrAddGetTyper("SLZ.Marrow.SaveData.SaveFlags, SLZ.Marrow");
@@ -893,14 +914,12 @@ public class CommonsCookBook : CookBook
                     evt.PersistentCallsList.Add(saveIt);
 
                     // compile next node.
-                    var evtNext3 = node.FlowOutputs[0].Target?.Node;
-                    if (evtNext3 != null)
-                        evtNext3.Book.CompileNode(evt, evtNext3, dataRoot);
+                    node.CompileNext(evt, dataRoot);
                 }
                 break;
             case "get_saved_string_var":
+            case "get_or_init_saved_string_var":
                 {
-                    // kys
                     evt.PersistentCallsList.Add(MakeCall("SLZ.Bonelab.SaveData.DataManager, Assembly-CSharp, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null.get_ActiveSave"));
                     int activeSave = evt.PersistentCallsList.Count - 1;
                     int saveT = evt.PersistentCallsList.FindOrAddGetTyper("SLZ.Bonelab.SaveData.Save, Assembly-CSharp");
@@ -909,20 +928,36 @@ public class CommonsCookBook : CookBook
                     int progression = evt.PersistentCallsList.AddRunMethod(getProgMeth, activeSave);
                     int getLevelState = evt.PersistentCallsList.FindOrAddGetMethodInfo(progT, "get_LevelState", new Type[] { }, new Type[] { });
                     int levelState = evt.PersistentCallsList.AddRunMethod(getLevelState, progression);
-                    int savedDict = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, Dictionary<string, System.Object>>).GetMethod("get_Item", (BindingFlags)60), levelState, new PersistentArgument(typeof(string)) { String = "G114" });
+                    int savedDict = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, Dictionary<string, object>>).GetMethod("get_Item", (BindingFlags)60), levelState, new PersistentArgument(typeof(string)) { String = "G114" });
                     // we now have the data dict
 
-                    int getter = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, System.Object>).GetMethod("get_Item"), savedDict, new PersistentArgument(typeof(string)) { String = node.DataInputs[0].DefaultStringValue });
+                    if (node.DataInputs.Length == 2)
+                    {
+                        int has = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, object>).GetMethod("ContainsKey"), savedDict, node.DataInputs[0]);
+                        var flip = evt.PersistentCallsList.AddPCall(typeof(object), "Equals", typeof(object), typeof(object));
+                        flip.PersistentArguments[0].ToRetVal(has, typeof(object));
+                        flip.PersistentArguments[1].FSetType(PersistentArgumentType.Bool);
+
+                        var ensurementEvt = dataRoot.StoreComp<UltEventHolder>("saved_var_init");
+                        var dictStore = ensurementEvt.gameObject.AddComponent<SystemObjectHolder>();
+                        evt.PersistentCallsList.AddPCall(typeof(SystemObjectHolder), "set_HeldValue", dictStore, typeof(object)).PersistentArguments[0].ToRetVal(savedDict, typeof(object));
+                        evt.PersistentCallsList.AddPCall(typeof(UltEventHolder), "InvokeIf", ensurementEvt, typeof(bool)).PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(flip), typeof(bool));
+
+                        {
+                            var ensurEvt = ensurementEvt.Event.PersistentCallsList;
+                            var getDictStor = ensurEvt.AddPCall(typeof(SystemObjectHolder), "get_HeldValue", dictStore);
+                            int initter = ensurEvt.AddRunMethod(typeof(Dictionary<string, object>).GetMethod("set_Item"), ensurEvt.IndexOf(getDictStor), node.DataInputs[0], node.DataInputs[1]);
+                        }
+                    }
+
+                    int getter = evt.PersistentCallsList.AddRunMethod(typeof(Dictionary<string, object>).GetMethod("get_Item"), savedDict, node.DataInputs[0]);
 
                     evt.PersistentCallsList.AddDebugLog(getter);
 
                     node.DataOutputs[0].CompEvt = evt;
-                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getter]; //todo
+                    node.DataOutputs[0].CompCall = evt.PersistentCallsList[getter];
 
-                    // compile next node.
-                    var evtNext3 = node.FlowOutputs[0].Target?.Node;
-                    if (evtNext3 != null)
-                        evtNext3.Book.CompileNode(evt, evtNext3, dataRoot);
+                    node.CompileNext(evt, dataRoot);
                 }
                 break;
             case "flow_redirect": // basically a no-op, just continue

@@ -357,7 +357,7 @@ namespace NoodledEvents
                     o.text = searchTextOverride == string.Empty ? def.Name : searchTextOverride;
                     o.tooltip = tooltipOverride == string.Empty ? o.text : tooltipOverride;
                     return o;
-                }){ BookTag = bookTag; }
+                }){ BookTag = (bookTag == "") ? name : bookTag; }
 
             public string Name;
             public CookBook CookBook;

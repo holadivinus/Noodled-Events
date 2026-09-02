@@ -747,7 +747,7 @@ public class ObjectMethodCookBook : CookBook
                     SetColor(Color.blue * .5f);
                 else if (meth.DeclaringType._assemblyTypeName == typeof(Vector3).AssemblyQualifiedName)
                     SetColor(Color.blue * .5f);
-                else if ((meth.DeclaringType == typeof(GameObject) || meth.DeclaringType == typeof(Component)) && meth.Method.GetRetType() == typeof(Component) && meth.Method.Name.Contains("GetComponent"))
+                else if ((meth.DeclaringType == typeof(GameObject) || meth.DeclaringType == typeof(Component)) && meth.Method.GetRetType() == typeof(Component) && meth.Method.Name.Contains("GetComponent") && !meth.Method.Name.Contains("In"))
                     SetColor(ui.Node.DataInputs[0].Source != null ? Color.red * .5f : Color.black * (25/255f)); // they should be using Accessors.GetComponent instead!!!
                 else if ((meth.DeclaringType == typeof(Component)) && meth.Method.Name == "get_gameObject" && ui.Node.DataInputs[0].Source != null)
                     SetColor(ui.Node.DataInputs[0].Source != null ? Color.red * .5f : Color.black * (25 / 255f));  // they should be using Accessors.GetGameObject instead!!!
