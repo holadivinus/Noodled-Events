@@ -99,6 +99,7 @@ public class UltNoodleTreeView : GraphView
                 foreach (var comp in go.GetComponents<Component>())
                 {
                     Component localComp = comp;
+                    if (!localComp) continue;
                     menu.AddItem(new GUIContent($"{localComp.GetType().Name}"), false, () => GenerateNode(localComp));
                 }
                 menu.ShowAsContext();

@@ -517,6 +517,9 @@ namespace NoodledEvents
         [SerializeField] public string ID = Guid.NewGuid().ToString();
         public void Connect(NoodleDataInput input) => input.Connect(this); //lol
 
+        public void QuickCompile(UltEventBase evt, PersistentCall pcall, int argChoice, Transform dataroot)
+            => new CookBook.PendingConnection(this, evt, pcall, argChoice).Connect(dataroot);
+
         // these only exist at compile time,
         // noting which events and calls output this
         public UltEventBase CompEvt

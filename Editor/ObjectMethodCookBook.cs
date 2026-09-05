@@ -336,7 +336,7 @@ public class ObjectMethodCookBook : CookBook
                         }
 
                         // now we'll tojson all descendent comps that ref SourceMarker.
-                        foreach (Component comp in p.parent.GetChild(1).GetComponentsInChildren<Component>(true))
+                        foreach (Component comp in node.Bowl.LastGenerated.GetComponentsInChildren<Component>(true))
                         {
                             foreach (var compField in comp.GetType().GetFields(UltEventUtils.AnyAccessBindings))
                             {

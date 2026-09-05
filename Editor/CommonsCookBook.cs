@@ -113,6 +113,36 @@ public class CommonsCookBook : CookBook
         {
             string typeName = storager.Key == typeof(object) ? "SystemObject" : storager.Key.GetFriendlyName();
 
+            // bowl storagers
+            allDefs.Add(new NodeDef(this, $"vars.set_bowl_{typeName}_var",
+                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("value", storager.Key) },
+                outputs: () => new[] { new Pin("done") },
+                bookTag: $"set_bowl_{typeName}_var"));
+            allDefs.Add(new NodeDef(this, $"vars.get_bowl_{typeName}_var",
+                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true) },
+                outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
+                bookTag: $"get_bowl_{typeName}_var"));
+            if (storager.Key != typeof(object))
+                allDefs.Add(new NodeDef(this, $"vars.get_or_init_bowl_{typeName}_var",
+                    inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("default/init value", storager.Key, @const: true) },
+                    outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
+                    bookTag: $"get_or_init_bowl_{typeName}_var"));
+
+            // gobj storagers
+            allDefs.Add(new NodeDef(this, $"vars.set_gobj_{typeName}_var",
+                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("value", storager.Key), new Pin("gobj", typeof(GameObject), true) },
+                outputs: () => new[] { new Pin("done") },
+                bookTag: $"set_gobj_{typeName}_var"));
+            allDefs.Add(new NodeDef(this, $"vars.get_gobj_{typeName}_var",
+                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("gobj", typeof(GameObject), true) },
+                outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
+                bookTag: $"get_gobj_{typeName}_var"));
+            if (storager.Key != typeof(object))
+                allDefs.Add(new NodeDef(this, $"vars.get_or_init_gobj_{typeName}_var",
+                    inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("gobj", typeof(GameObject), true), new Pin("default/init value", storager.Key, @const: true) },
+                    outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
+                    bookTag: $"get_or_init_gobj_{typeName}_var"));
+
             // scene storagers
             allDefs.Add(new NodeDef(this, $"vars.set_scene_{typeName}_var",
                 inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("value", storager.Key), new Pin("Global", typeof(bool), @const: true) },
@@ -127,21 +157,6 @@ public class CommonsCookBook : CookBook
                     inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("default/init value", storager.Key, @const: true), new Pin("Global", typeof(bool), @const:true) },
                     outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
                     bookTag: $"get_or_init_scene_{typeName}_var"));
-            // gobj storagers
-            allDefs.Add(new NodeDef(this, $"vars.set_gobj_{typeName}_var",
-                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("value", storager.Key), new Pin("gobj", typeof(GameObject), true) },
-                outputs: () => new[] { new Pin("done") },
-                bookTag: $"set_gobj_{typeName}_var"));
-            allDefs.Add(new NodeDef(this, $"vars.get_gobj_{typeName}_var",
-                inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("gobj", typeof(GameObject), true) },
-                outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
-                bookTag: $"get_gobj_{typeName}_var"));
-
-            if (storager.Key != typeof(object))
-                allDefs.Add(new NodeDef(this, $"vars.get_or_init_gobj_{typeName}_var",
-                    inputs: () => new[] { new Pin("Exec"), new Pin("name", typeof(string), @const: true), new Pin("gobj", typeof(GameObject), true), new Pin("default/init value", storager.Key, @const: true) },
-                    outputs: () => new[] { new Pin("done"), new Pin("value", storager.Key) },
-                    bookTag: $"get_or_init_gobj_{typeName}_var"));
         }
 
         // Saved Sys.String vars
@@ -313,7 +328,7 @@ public class CommonsCookBook : CookBook
     {
         base.CompileNode(evt, node, dataRoot); 
         
-        void SetSceneVar(GameObject gobjRoot)
+        void SetSceneOrGobjVar(GameObject gobjRoot)
         {
             // Type Agnostic set var code
 
@@ -348,7 +363,7 @@ public class CommonsCookBook : CookBook
             node.CompileNext(evt, dataRoot);
             return;
         }
-        void GetSceneVar(GameObject gobjRoot)
+        void GetSceneOrGobjVar(GameObject gobjRoot)
         {
             // Type Agnostic Get var code
 
@@ -968,32 +983,44 @@ public class CommonsCookBook : CookBook
                 }
                 break;
             default:
-                if (node.BookTag.Contains("_scene_") && node.BookTag.EndsWith("_var"))
-                {
-                    if (node.BookTag.StartsWith("get_"))
-                        GetSceneVar(null);
-                    else SetSceneVar(null);
-                    return;
-                }
-                else if (node.BookTag.Contains("_gobj_") && node.BookTag.EndsWith("_var"))
-                {
-                    GameObject targVarHolder;
-                    if (node.BookTag.StartsWith("get_"))
+                if (node.BookTag.EndsWith("_var")) {
+                    if (node.BookTag.Contains("_scene_") && node.BookTag.EndsWith("_var"))
                     {
-                        targVarHolder = (GameObject)node.DataInputs[1].DefaultObject;
-                        if (targVarHolder == null) throw new Exception("No gameobject supplied to Gameobject var!");
-                        GetSceneVar(targVarHolder);
+                        if (node.BookTag.StartsWith("get_"))
+                            GetSceneOrGobjVar(null);
+                        else SetSceneOrGobjVar(null);
+                        return;
                     }
-                    else
+                    else if (node.BookTag.Contains("_gobj_"))
                     {
-                        targVarHolder = (GameObject)node.DataInputs[2].DefaultObject;
-                        if (targVarHolder == null) throw new Exception("No gameobject supplied to Gameobject var!");
-                        SetSceneVar(targVarHolder);
+                        GameObject targVarHolder;
+                        if (node.BookTag.StartsWith("get_"))
+                        {
+                            targVarHolder = (GameObject)node.DataInputs[1].DefaultObject;
+                            if (targVarHolder == null) throw new Exception("No gameobject supplied to Gameobject var!");
+                            GetSceneOrGobjVar(targVarHolder);
+                        }
+                        else
+                        {
+                            targVarHolder = (GameObject)node.DataInputs[2].DefaultObject;
+                            if (targVarHolder == null) throw new Exception("No gameobject supplied to Gameobject var!");
+                            SetSceneOrGobjVar(targVarHolder);
+                        }
+                        return;
                     }
-                    return;
+                    else if (node.BookTag.Contains("_bowl_"))
+                    {
+                        GameObject bowlVars = node.Bowl.LastGenerated.transform.FindOrCreateStore<Transform>("bowl_vars", true).gameObject;
+                        if (node.BookTag.StartsWith("get_"))
+                            GetSceneOrGobjVar(bowlVars);
+                        else
+                            SetSceneOrGobjVar(bowlVars);
+                        return;
+                    }
                 }
                 else if (node.BookTag.StartsWith("delegate"))
                     throw new NotImplementedException("Error! Delegates are no longer supported for security reasons.");
+
                 return;
         }
     }

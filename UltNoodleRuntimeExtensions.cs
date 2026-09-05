@@ -190,7 +190,11 @@ public static class UltNoodleRuntimeExtensions
     }
     public static T StoreComp<T>(this Transform dataStore, string name = null) where T : Component
     {
-        var gobj = new GameObject(name ?? (typeof(T).Name + " store"), typeof(T));
+        GameObject gobj;
+        if (typeof(T) == typeof(Transform))
+            gobj = new GameObject(name ?? (typeof(T).Name + " store"));
+        else
+            gobj = new GameObject(name ?? (typeof(T).Name + " store"), typeof(T));
         gobj.SetActive(false);
         gobj.transform.SetParent(dataStore.transform, false);
         return gobj.GetComponent<T>();
@@ -202,10 +206,10 @@ public static class UltNoodleRuntimeExtensions
         gobj.transform.SetParent(dataStore.transform, false);
         return gobj.GetComponent(compType);
     }
-    public static Transform StoreTransform(this Transform dataStore, string name = null)
+    public static Transform StoreTransform(this Transform dataStore, string name = null, bool enabled = false)
     {
         var gobj = new GameObject(name ?? "Transform store");
-        gobj.SetActive(false);
+        gobj.SetActive(enabled);
         gobj.transform.parent = dataStore.transform;
         return gobj.transform;
     }
@@ -395,13 +399,22 @@ public static class UltNoodleRuntimeExtensions
                 }
             }
         }
-
+        string[] a;
+        
         var arrCreateCall = new PersistentCall(ArrayCreateMethod, null);
         arrCreateCall.PersistentArguments[0].ToRetVal(typeGet, typeof(Type));
         arrCreateCall.PersistentArguments[1].FSetInt(length);
         list.Add(arrCreateCall);
         return list.Count - 1;
     }
+    public static PersistentCall AddPCall(this UltEventHolder evt, Type t, string methodName, params Type[] paramz)
+        => evt.Event.PersistentCallsList[AddPCallInt(evt.Event.PersistentCallsList, t, methodName, paramz)];
+    public static int AddPCallInt(this UltEventHolder evt, Type t, string methodName, params Type[] paramz)
+        => AddPCallInt(evt.Event.PersistentCallsList, t, methodName, paramz);
+    public static PersistentCall AddPCall(this UltEventHolder evt, Type t, string methodName, UnityEngine.Object targ, params Type[] paramz)
+        => evt.Event.PersistentCallsList[AddPCallInt(evt.Event.PersistentCallsList, t, methodName, targ, paramz)];
+    public static int AddPCallInt(this UltEventHolder evt, Type t, string methodName, UnityEngine.Object targ, params Type[] paramz)
+        => AddPCallInt(evt.Event.PersistentCallsList, t, methodName, targ, paramz);
     public static PersistentCall AddPCall(this List<PersistentCall> list, Type t, string methodName, params Type[] paramz)
         => list[AddPCallInt(list, t, methodName, paramz)];
     public static PersistentCall AddPCall(this List<PersistentCall> list, Type t, string methodName, UnityEngine.Object targ, params Type[] paramz)
@@ -528,6 +541,8 @@ public static class UltNoodleRuntimeExtensions
             dbg.PersistentArguments[0].ToRetVal(i, typeof(object));
         else if (retVal is NoodleDataInput @in)
             @in.QuickCompile(evt, dbg, 0, dr);
+        else if (retVal is PersistentCall pcall)
+            dbg.PersistentArguments[0].ToRetVal(list.IndexOf(pcall), typeof(object));
         list.Add(dbg);
     }
     public static void AddDebugLog(this List<PersistentCall> list, string str)
@@ -610,6 +625,56 @@ public static class UltNoodleRuntimeExtensions
         makeDict.PersistentArguments[0].ToRetVal(t, typeof(Type));
         list.Add(makeDict);
         return list.Count - 1;
+    }
+    public static int Idx(this UltEventBase evt, PersistentCall pcall) => evt.PersistentCallsList.IndexOf(pcall);
+    public static int Idx(this UltEventHolder evt, PersistentCall pcall) => evt.Event.PersistentCallsList.IndexOf(pcall);
+    public static T FindOrCreateStore<T>(this Transform t, string name, out bool isNew) where T : Component
+    {
+        var o = FindOrCreateStore<T>(t, name, true, out bool @new);
+        isNew = @new;
+        return o;
+    }
+    public static Component FindOrCreateStore(this Transform t, Type type, string name, out bool isNew)
+    {
+        if (name == null || name == "") name = type.Name;
+        var existing = t.Find(name);
+        if (existing)
+        {
+            var c = existing.GetComponent(type);
+            if (!c)
+            {
+                c = existing.gameObject.AddComponent(type);
+                isNew = true;
+                return c;
+            }
+            isNew = false;
+            return c;
+        }
+        isNew = true;
+        existing = t.StoreTransform(name, true);
+        return existing.gameObject.AddComponent(type);
+    }
+    public static T FindOrCreateStore<T>(this Transform t, string name = "", bool enabled = true) where T : Component
+        => FindOrCreateStore<T>(t, name, enabled, out _);
+    public static T FindOrCreateStore<T>(this Transform t, string name, bool enabled, out bool isNew) where T : Component
+    {
+        if (name == null || name == "") name = typeof(T).Name;
+        var existing = t.Find(name);
+        if (existing)
+        {
+            var o = existing.GetComponent<T>();
+            if (!o)
+            {
+                o = existing.gameObject.AddComponent<T>();
+                isNew = true;
+            }
+            else isNew = false;
+            return o;
+        }
+        var n = t.StoreComp<T>(name);
+        n.gameObject.SetActive(enabled);
+        isNew = true;
+        return n;
     }
     public static List<SerializedNode> GetDescendants(this SerializedNode node, List<SerializedNode> group = null)
     {
