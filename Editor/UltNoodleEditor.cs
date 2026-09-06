@@ -5,6 +5,7 @@ using SLZ.Marrow.Zones;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
@@ -111,6 +112,21 @@ public class UltNoodleEditor : EditorWindow
         var helpMenu = root.Q<ToolbarMenu>("HelpMenu");
 
         nodesMenu.menu.AppendAction("Regenerate Nodes", (a) => CollectNodes(), (a) => LoadingNodes ? DropdownMenuAction.Status.Disabled : DropdownMenuAction.Status.Normal);
+        
+        nodesMenu.menu.AppendAction("Use Fusion Nodes", (a) => 
+        {
+            string disabledPath = Path.Combine(BaseFolder, "FusionCookBook~");
+            string enabledPath = Path.Combine(BaseFolder, "FusionCookBook");
+            if (Directory.Exists(disabledPath)) 
+                Directory.Move(disabledPath, enabledPath);
+            else if (Directory.Exists(enabledPath))
+                Directory.Move(enabledPath, disabledPath);
+
+        }, (a) =>
+        {
+            string enabledPath = Path.Combine(BaseFolder, "FusionCookBook");
+            return Directory.Exists(enabledPath) ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal;
+        });
 
         void UpdateSplit() => UpdateLeftSplitVisibility(leftSplit, mainSplit, inspectorView.visible, bowlSelector.visible);
         viewMenu.menu.AppendAction("Inspector", (a) => { inspectorView.visible = !inspectorView.visible; UpdateSplit(); }, (a) => inspectorView.visible ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
