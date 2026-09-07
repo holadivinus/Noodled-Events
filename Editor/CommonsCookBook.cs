@@ -354,8 +354,8 @@ public class CommonsCookBook : CookBook
                 varStore = node.Bowl.LastGenerated.transform.Find(varName + "/templateVar")?.gameObject.GetComponent(storagerData.holdT);
                 varStore ??= node.Bowl.LastGenerated.transform.StoreTransform(varName).StoreComp(storagerData.holdT, "templateVar");
             }
-            int ensureCall = evt.PersistentCallsList.AddPCallInt(typeof(GameObject), "SetActive", varStore.transform.parent.gameObject, typeof(bool));
-            evt.PersistentCallsList[ensureCall].PersistentArguments[0].Bool = true;
+            //int ensureCall = evt.PersistentCallsList.AddPCallInt(typeof(GameObject), "SetActive", varStore.transform.parent.gameObject, typeof(bool));
+            //evt.PersistentCallsList[ensureCall].PersistentArguments[0].Bool = true;
             var setCall = new PersistentCall(storagerData.methods.set, varStore);
             evt.PersistentCallsList.Add(setCall);
             setPin.QuickCompile(evt, setCall, 0, dataRoot);

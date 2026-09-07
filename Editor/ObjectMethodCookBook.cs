@@ -200,8 +200,8 @@ public class ObjectMethodCookBook : CookBook
 
     private static bool NeedsReflection(MethodBase meth)
         => !meth.IsConstructor
-          &&(meth.DeclaringType.IsConstructedGenericType
-          || meth.IsConstructedGenericMethod
+          &&(//meth.DeclaringType.IsConstructedGenericType ||
+             meth.IsConstructedGenericMethod
           || meth.GetParameters().Any(p => p.IsOut || p.ParameterType.IsByRef));
     
           
@@ -771,7 +771,6 @@ public class ObjectMethodCookBook : CookBook
         {
             MethodBase meth = JsonUtility.FromJson<SerializedMethod>(ui.Node.BookTag).Method;
             bool mustBeReflection = !typeof(UnityEngine.Object).IsAssignableFrom(meth.DeclaringType)
-                             || meth.DeclaringType.IsConstructedGenericType  // ex: List<T> vs List<bool>
                              || meth.IsConstructedGenericMethod // like GameObject.GetComponent<T>();
                              || meth.GetParameters().Any(p => p.IsOut || p.ParameterType.IsByRef); // like Physics.Raycast(..., out HitInfo hits);
             if (!mustBeReflection)

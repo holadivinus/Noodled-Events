@@ -43,7 +43,9 @@ public static class UltNoodleRuntimeExtensions
     { s_PersistentArgumentTypeGetSet.SetValue(arg, t); return arg; }
     public static PersistentArgument SafeSetValue(this PersistentArgument arg, Type t, object @const)
     {
-        arg.FSetType((@const == null ? t : @const.GetType()).GetArgType());
+        var argT = (@const == null ? t : @const.GetType()).GetArgType();
+        if (argT == PersistentArgumentType.None) argT = t.GetArgType();
+        arg.FSetType(argT);
 
 
 
