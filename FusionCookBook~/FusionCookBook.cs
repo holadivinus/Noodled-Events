@@ -770,7 +770,7 @@ namespace NoodledEvents
                         var hostLoadedFlag = evt.PersistentCallsList.AddPCall(typeof(RPCBool), nameof(RPCBool.GetLatestValue), syncBool);
                         var noServOrIsHostOrHostLoadFlag = evt.PersistentCallsList.AddPCall(typeof(Operators), nameof(Operators.Or), typeof(bool), typeof(bool));
                         noServOrIsHostOrHostLoadFlag.PersistentArguments[0].ToRetVal(evt.Idx(noServOrIsHost), typeof(bool));
-                        noServOrIsHostOrHostLoadFlag.PersistentArguments[0].ToRetVal(evt.Idx(hostLoadedFlag), typeof(bool));
+                        noServOrIsHostOrHostLoadFlag.PersistentArguments[1].ToRetVal(evt.Idx(hostLoadedFlag), typeof(bool));
 
                         node.DataOutputs[0].CompCall = noServOrIsHostOrHostLoadFlag;
                         node.DataOutputs[0].CompEvt = evt;
