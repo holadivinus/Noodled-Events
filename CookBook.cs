@@ -274,7 +274,7 @@ namespace NoodledEvents
                     Type dataT = transferredType;
                     Type storageT = storeInfo.store;
 
-                    string storName = $"{StorageNameHint} -> DataTransfer<{transferredType.GetFriendlyName()}> [{SourceCall.GetHashCode()}]";
+                    string storName = $"{StorageNameHint} -> DataTransfer<{transferredType.GetFriendlyName()}> [{(ArgIsSource == -1 ? SourceCall.GetHashCode() : this.GetHashCode())}]";
 
                     Component compVar;
                     Transform existing = SourceDataRoot.Find(storName);

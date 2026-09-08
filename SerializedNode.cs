@@ -135,6 +135,8 @@ namespace NoodledEvents
                 foreach (var o in DataOutputs)
                     o.CompEvt = Bowl.Event;
 
+                LatestDataRoot = dataRoot;
+
                 // bowl in out has no cookbook, so we comp it here
                 if (Bowl.Event.PersistentCallsList == null) Bowl.Event.FSetPCalls(new List<PersistentCall>());
                 Bowl.Event.PersistentCallsList.Clear();
