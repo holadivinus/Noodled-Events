@@ -700,7 +700,7 @@ namespace NoodledEvents
                 case "fusion.IsInstalled":
                     {
                         var srvEvts = FDR().FindOrCreateStore<ServerEvents>();
-                        evt.PersistentCallsList.AddPCall(typeof(UnityEngine.Object), "op_Implicit", typeof(UnityEngine.Object)).PersistentArguments[0].Object = srvEvts;
+                        evt.PersistentCallsList.AddPCall(typeof(UnityEngine.Object), "op_Implicit", typeof(UnityEngine.Object)).PersistentArguments[0].FSetObject(srvEvts);
                         node.DataOutputs[0].CompEvt = evt;
                         node.DataOutputs[0].CompCall = evt.PersistentCallsList[evt.PersistentCallsList.Count - 1];
                     }

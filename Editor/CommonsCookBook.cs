@@ -623,13 +623,13 @@ public class CommonsCookBook : CookBook
 
                     // cloning bs
                     var cloneCall = new PersistentCall(typeof(UnityEngine.Object).GetMethod("Instantiate", new Type[] { typeof(UnityEngine.Object), typeof(Transform) }), null);
-                    cloneCall.PersistentArguments[0].FSetString(typeof(UnityEngine.Object).AssemblyQualifiedName).FSetType(PersistentArgumentType.Object).Object = slowDataRoot.gameObject;
+                    cloneCall.PersistentArguments[0].FSetString(typeof(UnityEngine.Object).AssemblyQualifiedName).FSetType(PersistentArgumentType.Object).FSetObject(slowDataRoot.gameObject);
                     cloneCall.PersistentArguments[1].FSetString(typeof(UnityEngine.Transform).AssemblyQualifiedName).FSetType(PersistentArgumentType.Object);
                     evt.PersistentCallsList.Add(cloneCall);
 
                     // cleanup
                     var delCall = new PersistentCall(typeof(UnityEngine.Object).GetMethod("DestroyImmediate", new Type[] { typeof(UnityEngine.Object) }), null);
-                    delCall.PersistentArguments[0].FSetType(PersistentArgumentType.Object).Object = slowDataRoot.gameObject;
+                    delCall.PersistentArguments[0].FSetType(PersistentArgumentType.Object).FSetObject(slowDataRoot.gameObject);
                     delayedEvt.Event.PersistentCallsList.Add(delCall);
 
                     // i can't believe how easy this one was
