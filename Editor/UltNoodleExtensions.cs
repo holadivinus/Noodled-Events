@@ -55,8 +55,8 @@ namespace NoodledEvents
             if (@in.Source == null) // const
             {
                 pcall.PersistentArguments[arg].SafeSetValue(realType, @in.GetDefault());
-                if (pcall.PersistentArguments[arg].FGetType() != PersistentArgumentType.String)
-                    pcall.PersistentArguments[arg].FSetString(realType.AssemblyQualifiedName);
+                //if (pcall.PersistentArguments[arg].FGetType() != PersistentArgumentType.String)
+                    //pcall.PersistentArguments[arg].FSetString(@in.Type.Type.AssemblyQualifiedName);
                 @in.CompCall = pcall;
                 @in.CompArg = pcall.PersistentArguments[arg];
                 @in.CompEvt = evt;

@@ -324,8 +324,8 @@ public class UltNoodleSearchWindow : EditorWindow
                     break; // next loop pls
 
                 if (dispNum <= 0)
-                {
-                    _searchedTypes.Add(GetIncompleteListDisplay());
+                { 
+                    //_searchedTypes.Add(GetIncompleteListDisplay());
                     EndSearch();
                     return;
                 }

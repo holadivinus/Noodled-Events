@@ -138,6 +138,7 @@ namespace NoodledEvents
 
         public class PendingConnection // utility class to link pcalls, with support for cross-event data transfer
         { 
+            
             /// <summary>
             /// Super generic NoodleOut -> PersistentCallArgIn
             /// </summary>
@@ -195,7 +196,7 @@ namespace NoodledEvents
                 { typeof(string), GetProp<StringHolder>() },
                 { typeof(int), GetProp<IntHolder>() },
                 { typeof(object), GetProp<SystemObjectHolder>() },
-                { typeof(Array), GetProp<SystemObjectListHolder>("ToArray", "SetFromArray") },
+                { typeof(Array), GetProp<SystemObjectHolder>() },
             };
             private static (Type, (MethodInfo, MethodInfo)) GetProp<T>(string str = "HeldValue")
             {
