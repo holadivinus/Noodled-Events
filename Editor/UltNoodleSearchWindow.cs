@@ -344,7 +344,8 @@ public class UltNoodleSearchWindow : EditorWindow
                             continue;
 
                         dispNum--;
-                        _searchedTypes.Add(nd.SearchItem);
+                        if (nd.SearchItem != null) // Why did this start occuring?
+                            _searchedTypes.Add(nd.SearchItem);
                     }
                 }
                 else

@@ -671,12 +671,12 @@ public class CommonsCookBook : CookBook
                     logicT.gameObject.SetActive(true);
                     var falseEvt = logicT.gameObject.AddComponent<UltEventHolder>();
 
-                    int flipIdx = evt.PersistentCallsList.AddPCallInt(typeof(object), "Equals", typeof(bool), typeof(bool));
-                    node.DataInputs[0].QuickCompile(evt, evt.PersistentCallsList[flipIdx], 0, logicT.transform);
-                    evt.PersistentCallsList[flipIdx].PersistentArguments[1].FSetType(PersistentArgumentType.Bool).FSetString(typeof(bool).AssemblyQualifiedName).FSetInt(0);
+                    var flipIdx = evt.PersistentCallsList.AddPCall(typeof(object), "Equals", typeof(bool), typeof(bool));
+                    node.DataInputs[0].QuickCompile(evt, evt.PersistentCallsList[evt.PersistentCallsList.IndexOf(flipIdx)], 0, logicT.transform);
+                    evt.PersistentCallsList[evt.PersistentCallsList.IndexOf(flipIdx)].PersistentArguments[1].FSetType(PersistentArgumentType.Bool).FSetString(typeof(bool).AssemblyQualifiedName).FSetInt(0);
                     
                     int invkeIdx = evt.PersistentCallsList.AddPCallInt(typeof(UltEventHolder), "InvokeIf", falseEvt, typeof(bool));
-                    evt.PersistentCallsList[invkeIdx].PersistentArguments[0].ToRetVal(flipIdx, typeof(bool));
+                    evt.PersistentCallsList[invkeIdx].PersistentArguments[0].ToRetVal(evt.PersistentCallsList.IndexOf(flipIdx), typeof(bool));
 
                     var next = node.FlowOutputs[1];
                     next.Target.Node.Book.CompileNode(falseEvt.Event, next.Target.Node, logicT.transform);
