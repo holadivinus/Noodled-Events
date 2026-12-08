@@ -681,7 +681,12 @@ public class CommonsCookBook : CookBook
                     var next = node.FlowOutputs[1];
                     next.Target.Node.Book.CompileNode(falseEvt.Event, next.Target.Node, logicT.transform);
                 }
-
+                if (node.FlowOutputs.Length > 2 && node.FlowOutputs[2].Target != null)
+                {
+                    // has post-if logic
+                    var next = node.FlowOutputs[2];
+                    next.Target.Node.Book.CompileNode(evt, next.Target.Node, logicT.transform);
+                }
                 return;
             case "add_floats":
                 {
