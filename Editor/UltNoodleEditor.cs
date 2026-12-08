@@ -112,7 +112,7 @@ public class UltNoodleEditor : EditorWindow
         var helpMenu = root.Q<ToolbarMenu>("HelpMenu");
 
         nodesMenu.menu.AppendAction("Regenerate Nodes", (a) => CollectNodes(), (a) => LoadingNodes ? DropdownMenuAction.Status.Disabled : DropdownMenuAction.Status.Normal);
-        
+        /*
         nodesMenu.menu.AppendAction("Use Fusion Nodes", (a) => 
         {
             string disabledPath = Path.Combine(BaseFolder, "FusionCookBook~");
@@ -126,7 +126,7 @@ public class UltNoodleEditor : EditorWindow
         {
             string enabledPath = Path.Combine(BaseFolder, "FusionCookBook");
             return Directory.Exists(enabledPath) ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal;
-        });
+        });*/
 
         void UpdateSplit() => UpdateLeftSplitVisibility(leftSplit, mainSplit, inspectorView.visible, bowlSelector.visible);
         viewMenu.menu.AppendAction("Inspector", (a) => { inspectorView.visible = !inspectorView.visible; UpdateSplit(); }, (a) => inspectorView.visible ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
