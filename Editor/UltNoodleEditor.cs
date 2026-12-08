@@ -228,7 +228,13 @@ public class UltNoodleEditor : EditorWindow
         {
             if (s_tps == null)
             {
-                s_tps = UltNoodleExtensions.GetAllTypes();
+                MethodInfo TypeAllowed = Type.GetType("UltEvents.Blacklist, UltEvents", true, true)?.GetMethod("TypeAllowed", ((BindingFlags)60), null, new Type[] { typeof(Type) }, null);
+                var tArr = new object[] { null };
+                s_tps = UltNoodleExtensions.GetAllTypes().Where(t => 
+                {
+                    tArr[0] = t;
+                    return (bool)TypeAllowed.Invoke(null, tArr);
+                }).ToArray();
                 EditorUtility.ClearProgressBar();
             }
 
