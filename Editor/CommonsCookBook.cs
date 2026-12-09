@@ -685,15 +685,15 @@ public class CommonsCookBook : CookBook
                 {
                     // has post-if logic
                     var next = node.FlowOutputs[2];
-                    next.Target.Node.Book.CompileNode(evt, next.Target.Node, logicT.transform);
+                    next.Target.Node.Book.CompileNode(evt, next.Target.Node, dataRoot.transform);
                 }
                 return;
             case "add_floats":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "Add", typeof(float), typeof(float));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -702,9 +702,9 @@ public class CommonsCookBook : CookBook
             case "mul_floats":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "Multiply", typeof(float), typeof(float));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -713,9 +713,9 @@ public class CommonsCookBook : CookBook
             case "div_floats":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "Divide", typeof(float), typeof(float));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -724,9 +724,9 @@ public class CommonsCookBook : CookBook
             case "sub_floats":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "Subtract", typeof(float), typeof(float));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -735,9 +735,9 @@ public class CommonsCookBook : CookBook
             case "greater":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "GreaterThan", typeof(float), typeof(float));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -746,9 +746,9 @@ public class CommonsCookBook : CookBook
             case "lesser":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "LessThan", typeof(float), typeof(float));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -757,9 +757,9 @@ public class CommonsCookBook : CookBook
             case "add_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "Add", typeof(int), typeof(int));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -768,9 +768,9 @@ public class CommonsCookBook : CookBook
             case "mul_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "Multiply", typeof(int), typeof(int));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -779,9 +779,9 @@ public class CommonsCookBook : CookBook
             case "div_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "Divide", typeof(int), typeof(int));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -790,9 +790,9 @@ public class CommonsCookBook : CookBook
             case "sub_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "Subtract", typeof(int), typeof(int));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -801,9 +801,9 @@ public class CommonsCookBook : CookBook
             case "greater_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "GreaterThan", typeof(int), typeof(int));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
@@ -812,9 +812,9 @@ public class CommonsCookBook : CookBook
             case "lesser_ints":
                 {
                     int aIdx = evt.PersistentCallsList.AddPCallInt(typeof(Operators), "LessThan", typeof(int), typeof(int));
-                    var pcall = evt.PersistentCallsList[aIdx];
-                    node.DataInputs[0].QuickCompile(evt, aIdx, 0, dataRoot);
-                    node.DataInputs[1].QuickCompile(evt, aIdx, 1, dataRoot);
+                    var pcall = evt.PersistentCallsList[aIdx]; int latestIdx() => evt.PersistentCallsList.IndexOf(pcall);
+                    node.DataInputs[0].QuickCompile(evt, latestIdx(), 0, dataRoot);
+                    node.DataInputs[1].QuickCompile(evt, latestIdx(), 1, dataRoot);
                     node.DataOutputs[0].CompEvt = evt;
                     node.DataOutputs[0].CompCall = pcall;
                     node.CompileNext(evt, dataRoot);
