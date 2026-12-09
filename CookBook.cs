@@ -149,7 +149,10 @@ namespace NoodledEvents
             public PendingConnection(NoodleDataOutput o, UltEventBase targEvt, PersistentCall targCall, int argIdx) 
             {
                 TargEvent = targEvt; TargCall = targCall;
-                TargInwardType = targCall.Method.GetParameters()[argIdx].ParameterType; TargInput = argIdx;
+                if (targCall.IsField)
+                    TargInwardType = targCall.Field.FieldType;
+                else
+                    TargInwardType = targCall.Method.GetParameters()[argIdx].ParameterType; TargInput = argIdx;
                 if (o.Node.NoadType == SerializedNode.NodeType.Redirect) // Handle redirect nodes /// From CookBook.CompileNode
                 {
                     SerializedNode secondtolast = null;

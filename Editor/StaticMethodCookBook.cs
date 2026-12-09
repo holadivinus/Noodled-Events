@@ -71,8 +71,8 @@ public class StaticMethodCookBook : CookBook
         MethodBase logMeth = typeof(UnityEngine.Debug).GetMethod("Log", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(object) }, null);
         
         MethodBase strMeth = typeof(string).GetMethod("Format", UltEventUtils.AnyAccessBindings, null, new Type[] { typeof(string), typeof(object) }, null);
-        
 
+        
         var p = Task.Run(() => Parallel.ForEach<Type>(UltNoodleEditor.SearchableTypes, options, (t) =>
         {
             var newDefs = new List<NodeDef>();
